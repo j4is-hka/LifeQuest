@@ -36,6 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -69,6 +70,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -140,7 +142,7 @@ private val DarkPalette = AppPalette(
 
 private val LocalAppPalette = staticCompositionLocalOf { LightPalette }
 
-// ---------------- Константы задач ----------------
+// ---------------- Константы задач и фокуса ----------------
 
 private val TaskCategories = listOf("Учёба", "Языки", "Проект", "Спорт", "Быт", "Отдых")
 
@@ -153,17 +155,25 @@ private val TaskColorOptions = listOf(
     0xFF6B9E5CL  // Шалфей
 )
 
-private val TaskDurations = listOf(5, 10, 15, 20, 25, 30, 45, 60)
-
 private val TaskRewards = listOf(5, 10, 15, 20, 25, 35, 50)
 
-data class FocusPreset(val minutes: Int, val bonusCoins: Int, val bonusXp: Int)
+// Пресеты таймера фокуса (в минутах). Награда: 0,25 алмазика за минуту (= 25 сотых).
+private val FocusPresetsMinutes = listOf(10, 15, 20, 30, 45, 60)
+private const val DIAMOND_HUNDREDTHS_PER_MINUTE = 25
 
-private val FocusPresets = listOf(
-    FocusPreset(15, 10, 15),
-    FocusPreset(25, 18, 25),
-    FocusPreset(45, 35, 45)
-)
+// ---------------- Форматирование алмазиков ----------------
+
+private fun formatDiamonds(hundredths: Int): String {
+    val sign = if (hundredths < 0) "-" else ""
+    val absVal = abs(hundredths)
+    val whole = absVal / 100
+    val frac = absVal % 100
+    return when {
+        frac == 0 -> "$sign$whole"
+        frac % 10 == 0 -> "$sign$whole,${frac / 10}"
+        else -> "$sign$whole,${frac.toString().padStart(2, '0')}"
+    }
+}
 
 // ---------------- Константы профиля ----------------
 
@@ -274,7 +284,6 @@ data class TaskItem(
     val title: String,
     val category: String,
     val colorHex: Long,
-    val durationMin: Int,
     val reward: Int,
     val repeatType: String, // "once", "daily", "weekdays"
     val dateIso: String,    // для once — точная дата; для repeat — дата старта
@@ -424,9 +433,9 @@ private fun defaultRoomItems(): List<RoomItem> = listOf(
 private fun defaultTasks(today: LocalDate = LocalDate.now()): List<TaskItem> {
     val iso = today.toString()
     return listOf(
-        TaskItem("def_jp", "Повторить японские слова", "Языки", 0xFF2FA48FL, 15, 15, "daily", iso),
-        TaskItem("def_math", "Разобрать тему по математике", "Учёба", 0xFF7655D9L, 30, 25, "weekdays", iso),
-        TaskItem("def_chaser", "Поработать над Chaser", "Проект", 0xFFE06D7EL, 20, 20, "daily", iso)
+        TaskItem("def_jp", "Повторить японские слова", "Языки", 0xFF2FA48FL, 15, "daily", iso),
+        TaskItem("def_math", "Разобрать тему по математике", "Учёба", 0xFF7655D9L, 25, "weekdays", iso),
+        TaskItem("def_chaser", "Поработать над Chaser", "Проект", 0xFFE06D7EL, 20, "daily", iso)
     )
 }
 
@@ -454,7 +463,7 @@ private fun repeatShortLabel(repeatType: String): String = when (repeatType) {
 
 private fun formatReadableDate(date: LocalDate): String {
     val monthName = date.month.getDisplayName(TextStyle.FULL, Locale("ru"))
-    return "${date.dayOfMonth} $monthName ${date.year}"
+    return "${date.dayOfMonth} $monthName ${date.year} г."
 }
 
 private fun calculateStreak(tasks: List<TaskItem>, today: LocalDate = LocalDate.now()): Int {
@@ -515,7 +524,6 @@ private fun saveTasks(prefs: SharedPreferences, tasks: List<TaskItem>) {
         obj.put("title", t.title)
         obj.put("category", t.category)
         obj.put("color", t.colorHex)
-        obj.put("duration", t.durationMin)
         obj.put("reward", t.reward)
         obj.put("repeat", t.repeatType)
         obj.put("date", t.dateIso)
@@ -530,7 +538,6 @@ private fun saveTasks(prefs: SharedPreferences, tasks: List<TaskItem>) {
 private fun loadTasks(prefs: SharedPreferences): List<TaskItem> {
     val raw = prefs.getString("tasks_json", null)
     if (raw == null) {
-        // Мягкая миграция отметок из LifeQuest 0.2
         val defaults = defaultTasks()
         val legacyDone = prefs.getStringSet("completed_tasks", emptySet()) ?: emptySet()
         val todayStr = LocalDate.now().toString()
@@ -559,7 +566,6 @@ private fun loadTasks(prefs: SharedPreferences): List<TaskItem> {
                     title = obj.getString("title"),
                     category = obj.optString("category", "Учёба"),
                     colorHex = obj.optLong("color", TaskColorOptions.first()),
-                    durationMin = obj.optInt("duration", 15).coerceIn(5, 180),
                     reward = obj.optInt("reward", 15).coerceIn(5, 200),
                     repeatType = obj.optString("repeat", "once"),
                     dateIso = obj.optString("date", LocalDate.now().toString()),
@@ -780,8 +786,12 @@ fun LifeQuestApp() {
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics_enabled", true)) }
     var roomWallpaperId by remember { mutableStateOf(prefs.getString("room_wallpaper", "lavender") ?: "lavender") }
 
-    // Прогресс и экономика
-    var coins by remember { mutableIntStateOf(prefs.getInt("coins", 120)) }
+    // Баланс алмазиков хранится в сотых долях (100 = 1 алмазик) для точного шага 0,25
+    val initialDiamondsHundredths = remember {
+        if (prefs.contains("coins_x100")) prefs.getInt("coins_x100", 12000)
+        else prefs.getInt("coins", 120) * 100
+    }
+    var diamondsHundredths by remember { mutableIntStateOf(initialDiamondsHundredths) }
     var totalXp by remember { mutableIntStateOf(prefs.getInt("total_xp", 0)) }
     var focusSessions by remember { mutableIntStateOf(prefs.getInt("focus_sessions", 0)) }
     var archivedCompleted by remember { mutableIntStateOf(prefs.getInt("archived_completed", 0)) }
@@ -796,7 +806,6 @@ fun LifeQuestApp() {
     val roomItems = remember { mutableStateListOf<RoomItem>().apply { addAll(loadRoomItems(prefs)) } }
     var roomResetVersion by remember { mutableIntStateOf(0) }
 
-    // Подсчёт статистики и наград
     val streak = remember(tasks.toList()) { calculateStreak(tasks) }
     val totalCompleted = archivedCompleted + tasks.sumOf { it.completedDates.size }
     val hasGalleryItem = hasGalleryFlag || roomItems.any { it.type == "image" }
@@ -864,15 +873,18 @@ fun LifeQuestApp() {
         val newDates = if (wasDone) tasks[idx].completedDates - dateStr else tasks[idx].completedDates + dateStr
         tasks[idx] = tasks[idx].copy(completedDates = newDates)
         if (!wasDone) {
-            coins += task.reward
+            diamondsHundredths += task.reward * 100
             totalXp += task.reward
         } else {
-            coins = (coins - task.reward).coerceAtLeast(0)
+            diamondsHundredths = (diamondsHundredths - task.reward * 100).coerceAtLeast(0)
             totalXp = (totalXp - task.reward).coerceAtLeast(0)
         }
         if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         saveTasks(prefs, tasks)
-        prefs.edit().putInt("coins", coins).putInt("total_xp", totalXp).apply()
+        prefs.edit()
+            .putInt("coins_x100", diamondsHundredths)
+            .putInt("total_xp", totalXp)
+            .apply()
     }
 
     CompositionLocalProvider(LocalAppPalette provides palette) {
@@ -916,7 +928,7 @@ fun LifeQuestApp() {
                             date = selectedDate,
                             onDate = { selectedDate = it },
                             tasks = tasks,
-                            coins = coins,
+                            diamondsHundredths = diamondsHundredths,
                             levelInfo = levelInfo,
                             streak = streak,
                             showHints = showHints,
@@ -952,7 +964,7 @@ fun LifeQuestApp() {
 
                         2 -> WorldScreen(
                             userName = userName,
-                            coins = coins,
+                            diamondsHundredths = diamondsHundredths,
                             items = roomItems,
                             wallpaperId = roomWallpaperId,
                             showHints = showHints,
@@ -974,7 +986,7 @@ fun LifeQuestApp() {
                         3 -> ProgressScreen(
                             tasks = tasks,
                             selectedDate = selectedDate,
-                            coins = coins,
+                            diamondsHundredths = diamondsHundredths,
                             levelInfo = levelInfo,
                             streak = streak,
                             totalCompleted = totalCompleted,
@@ -995,11 +1007,6 @@ fun LifeQuestApp() {
                                         val trimmed = name.trim().ifEmpty { "Ульяна" }
                                         userName = trimmed
                                         prefs.edit().putString("user_name", trimmed).apply()
-                                    },
-                                    wallpaperId = roomWallpaperId,
-                                    onWallpaperChange = { id ->
-                                        roomWallpaperId = id
-                                        prefs.edit().putString("room_wallpaper", id).apply()
                                     },
                                     showHints = showHints,
                                     onShowHintsChange = { enabled ->
@@ -1022,7 +1029,7 @@ fun LifeQuestApp() {
                                         Toast.makeText(context, "Комната сброшена", Toast.LENGTH_SHORT).show()
                                     },
                                     onResetProgress = {
-                                        coins = 120
+                                        diamondsHundredths = 12000
                                         totalXp = 0
                                         focusSessions = 0
                                         archivedCompleted = 0
@@ -1033,7 +1040,7 @@ fun LifeQuestApp() {
                                         }
                                         saveTasks(prefs, tasks)
                                         prefs.edit()
-                                            .putInt("coins", 120)
+                                            .putInt("coins_x100", 12000)
                                             .putInt("total_xp", 0)
                                             .putInt("focus_sessions", 0)
                                             .putInt("archived_completed", 0)
@@ -1056,7 +1063,7 @@ fun LifeQuestApp() {
                                     avatarFrame = avatarFrame,
                                     bannerFile = bannerFile,
                                     bannerPreset = bannerPreset,
-                                    coins = coins,
+                                    diamondsHundredths = diamondsHundredths,
                                     levelInfo = levelInfo,
                                     streak = streak,
                                     totalCompleted = totalCompleted,
@@ -1131,12 +1138,12 @@ fun LifeQuestApp() {
                     task = activeFocusTask,
                     isDoneToday = activeFocusTask?.let { selectedDate.toString() in it.completedDates } ?: false,
                     onDismiss = { showFocusDialog = false },
-                    onAwardBonus = { bonusCoins, bonusXp ->
-                        coins += bonusCoins
+                    onAwardBonus = { bonusDiamondsHundredths, bonusXp ->
+                        diamondsHundredths += bonusDiamondsHundredths
                         totalXp += bonusXp
                         focusSessions += 1
                         prefs.edit()
-                            .putInt("coins", coins)
+                            .putInt("coins_x100", diamondsHundredths)
                             .putInt("total_xp", totalXp)
                             .putInt("focus_sessions", focusSessions)
                             .apply()
@@ -1185,7 +1192,7 @@ fun HomeScreen(
     date: LocalDate,
     onDate: (LocalDate) -> Unit,
     tasks: List<TaskItem>,
-    coins: Int,
+    diamondsHundredths: Int,
     levelInfo: LevelInfo,
     streak: Int,
     showHints: Boolean,
@@ -1205,7 +1212,6 @@ fun HomeScreen(
     var showTaskDialog by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // Шапка с монетами и уровнем
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1217,8 +1223,8 @@ fun HomeScreen(
             }
             Surface(color = palette.surfaceSoft, shape = RoundedCornerShape(16.dp)) {
                 Text(
-                    "✦ $coins",
-                    Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                    "💎 ${formatDiamonds(diamondsHundredths)}",
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     color = palette.accent,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
@@ -1385,7 +1391,6 @@ fun HomeScreen(
                             .padding(vertical = 8.dp, horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Круглая отметка выполнения
                         Box(
                             Modifier
                                 .size(38.dp)
@@ -1411,7 +1416,6 @@ fun HomeScreen(
                             }
                         }
 
-                        // Цветная полоска + текст
                         Column(Modifier.weight(1f).padding(start = 6.dp, end = 6.dp)) {
                             Text(
                                 text = task.title,
@@ -1429,7 +1433,7 @@ fun HomeScreen(
                             ) {
                                 Box(Modifier.size(7.dp).clip(CircleShape).background(accentColor))
                                 Text(
-                                    "${task.category} · ${task.durationMin} мин",
+                                    task.category,
                                     color = palette.muted,
                                     fontSize = 11.sp,
                                     maxLines = 1
@@ -1446,10 +1450,9 @@ fun HomeScreen(
                             }
                         }
 
-                        // Награда + кнопка запуска таймера фокуса
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                "+${task.reward} ✦",
+                                "+${task.reward} 💎",
                                 color = if (isDone) palette.green else palette.accent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
@@ -1477,14 +1480,14 @@ fun HomeScreen(
             if (showHints) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Кружок — отметить (+монеты и XP). Нажатие на задачу — изменить или удалить. Кнопка «Фокус» — запустить таймер.",
+                    "Кружок — отметить (+алмазики и XP). Нажатие на задачу — изменить или удалить. Кнопка «Фокус» — запустить таймер.",
                     color = palette.muted,
                     fontSize = 11.sp
                 )
             }
         }
 
-        // Блок быстрого фокуса и серии
+        // Блок быстрого фокуса
         Panel {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1499,8 +1502,8 @@ fun HomeScreen(
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        if (streak > 0) "Серия: $streak дн. подряд. Запусти таймер на 15–45 мин за бонус монет и XP."
-                        else "Запусти таймер фокуса (15 / 25 / 45 мин) и получи бонус монет и XP.",
+                        if (streak > 0) "Серия: $streak дн. подряд. Выбери 10–60 мин или своё время (0,25 💎/мин)."
+                        else "Выбери 10–60 мин или задай своё время — за каждую минуту начисляется 0,25 💎.",
                         color = palette.muted,
                         fontSize = 12.sp
                     )
@@ -1551,7 +1554,6 @@ private fun TaskEditorDialog(
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
     var category by remember { mutableStateOf(initialTask?.category ?: TaskCategories.first()) }
     var colorHex by remember { mutableLongStateOf(initialTask?.colorHex ?: TaskColorOptions.first()) }
-    var durationMin by remember { mutableIntStateOf(initialTask?.durationMin ?: 20) }
     var reward by remember { mutableIntStateOf(initialTask?.reward ?: 20) }
     var repeatType by remember { mutableStateOf(initialTask?.repeatType ?: "once") }
     var targetDate by remember {
@@ -1571,6 +1573,7 @@ private fun TaskEditorDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp)
+                .imePadding()
         ) {
             Column(
                 Modifier
@@ -1599,7 +1602,7 @@ private fun TaskEditorDialog(
                     value = title,
                     onValueChange = { if (it.length <= 60) title = it },
                     label = { Text("Название") },
-                    placeholder = { Text("Например: Почитать 15 страниц") },
+                    placeholder = { Text("Например: Почитать книгу") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1664,32 +1667,7 @@ private fun TaskEditorDialog(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Text("Длительность: $durationMin мин", color = palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TaskDurations.forEach { min ->
-                        val active = min == durationMin
-                        Surface(
-                            onClick = { durationMin = min },
-                            color = if (active) palette.accent else palette.bg,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                "$min м",
-                                color = if (active) Color.White else palette.ink,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-                Text("Награда: +$reward ✦ и +$reward XP", color = palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("Награда: +$reward 💎 и +$reward XP", color = palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(6.dp))
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1792,7 +1770,6 @@ private fun TaskEditorDialog(
                                     title = trimmed,
                                     category = category,
                                     colorHex = colorHex,
-                                    durationMin = durationMin,
                                     reward = reward,
                                     repeatType = repeatType,
                                     dateIso = targetDate.toString(),
@@ -1823,7 +1800,7 @@ private fun TaskEditorDialog(
             titleContentColor = palette.ink,
             textContentColor = palette.muted,
             title = { Text("Удалить задачу?") },
-            text = { Text("«${initialTask.title}» будет удалена из расписания. Счётчик выполненных задач сохранится.") },
+            text = { Text("«${initialTask.title}» будет удалена из расписания. Счётчик закрытых задач сохранится.") },
             confirmButton = {
                 TextButton(onClick = {
                     showConfirmDelete = false
@@ -1842,32 +1819,32 @@ private fun FocusTimerDialog(
     task: TaskItem?,
     isDoneToday: Boolean,
     onDismiss: () -> Unit,
-    onAwardBonus: (bonusCoins: Int, bonusXp: Int) -> Unit,
+    onAwardBonus: (bonusDiamondsHundredths: Int, bonusXp: Int) -> Unit,
     onMarkTaskDone: (TaskItem) -> Unit
 ) {
     val palette = LocalAppPalette.current
-    val initialPreset = remember(task) {
-        when {
-            task == null -> FocusPresets[1]
-            task.durationMin >= 40 -> FocusPresets[2]
-            task.durationMin >= 22 -> FocusPresets[1]
-            else -> FocusPresets[0]
-        }
-    }
+    val defaultMinutes = 20
 
-    var selectedPreset by remember { mutableStateOf(initialPreset) }
-    var remainingSeconds by remember { mutableIntStateOf(initialPreset.minutes * 60) }
+    var selectedMinutes by remember(task) { mutableIntStateOf(defaultMinutes) }
+    var customInput by remember(task) { mutableStateOf("") }
+    var remainingSeconds by remember(task) { mutableIntStateOf(defaultMinutes * 60) }
     var endTimeMs by remember { mutableLongStateOf(0L) }
     var isRunning by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
     var bonusAwarded by remember { mutableStateOf(false) }
     var askExit by remember { mutableStateOf(false) }
 
-    val totalSeconds = selectedPreset.minutes * 60
+    val customParsed = if (customInput.isBlank()) null else customInput.toIntOrNull()
+    val isCustomError = customInput.isNotBlank() && (customParsed == null || customParsed !in 1..300)
+
+    val totalSeconds = selectedMinutes * 60
+    val bonusDiamondsHundredths = selectedMinutes * DIAMOND_HUNDREDTHS_PER_MINUTE
+    val bonusXp = selectedMinutes
     val progress = if (totalSeconds <= 0) 0f else (remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
     val minsText = (remainingSeconds / 60).toString().padStart(2, '0')
     val secsText = (remainingSeconds % 60).toString().padStart(2, '0')
     val ringColor = task?.let { Color(it.colorHex) } ?: palette.accent
+    val isIdle = !finished && remainingSeconds == totalSeconds && !isRunning
 
     LaunchedEffect(isRunning, endTimeMs) {
         if (isRunning && !finished) {
@@ -1880,7 +1857,7 @@ private fun FocusTimerDialog(
                     finished = true
                     if (!bonusAwarded) {
                         bonusAwarded = true
-                        onAwardBonus(selectedPreset.bonusCoins, selectedPreset.bonusXp)
+                        onAwardBonus(bonusDiamondsHundredths, bonusXp)
                     }
                     break
                 }
@@ -1899,10 +1876,16 @@ private fun FocusTimerDialog(
         Surface(
             color = palette.surface,
             shape = RoundedCornerShape(28.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .imePadding()
         ) {
             Column(
-                Modifier.fillMaxWidth().padding(22.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
@@ -1927,46 +1910,93 @@ private fun FocusTimerDialog(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
-                // Выбор длительности до старта
-                if (!finished && remainingSeconds == totalSeconds && !isRunning) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FocusPresets.forEach { preset ->
-                            val active = preset == selectedPreset
-                            Surface(
-                                onClick = {
-                                    selectedPreset = preset
-                                    remainingSeconds = preset.minutes * 60
-                                },
-                                color = if (active) ringColor else palette.bg,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(
-                                    Modifier.padding(vertical = 10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        "${preset.minutes} мин",
-                                        color = if (active) Color.White else palette.ink,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp
-                                    )
-                                    Text(
-                                        "+${preset.bonusCoins} ✦",
-                                        color = if (active) Color.White.copy(alpha = 0.9f) else palette.muted,
-                                        fontSize = 10.sp
-                                    )
+                if (isIdle) {
+                    // Сетка 2×3: 10, 15, 20, 30, 45, 60 минут
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FocusPresetsMinutes.chunked(3).forEach { rowPresets ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowPresets.forEach { presetMin ->
+                                    val active = customInput.isBlank() && selectedMinutes == presetMin
+                                    val rewardPreview = formatDiamonds(presetMin * DIAMOND_HUNDREDTHS_PER_MINUTE)
+                                    Surface(
+                                        onClick = {
+                                            customInput = ""
+                                            selectedMinutes = presetMin
+                                            remainingSeconds = presetMin * 60
+                                        },
+                                        color = if (active) ringColor else palette.bg,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(
+                                            Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                "$presetMin мин",
+                                                color = if (active) Color.White else palette.ink,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp
+                                            )
+                                            Text(
+                                                "+$rewardPreview 💎",
+                                                color = if (active) Color.White.copy(alpha = 0.92f) else palette.muted,
+                                                fontSize = 10.sp
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Своё время в минутах
+                    OutlinedTextField(
+                        value = customInput,
+                        onValueChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(3)
+                            customInput = digits
+                            val parsed = digits.toIntOrNull()
+                            if (parsed != null && parsed in 1..300) {
+                                selectedMinutes = parsed
+                                remainingSeconds = parsed * 60
+                            }
+                        },
+                        label = { Text("Своё время (минуты)") },
+                        placeholder = { Text("Например: 25") },
+                        supportingText = {
+                            Text(
+                                if (isCustomError) "Введи число от 1 до 300"
+                                else "Награда: +${formatDiamonds(bonusDiamondsHundredths)} 💎 · +$bonusXp XP (0,25 💎/мин)",
+                                color = if (isCustomError) palette.danger else palette.muted,
+                                fontSize = 11.sp
+                            )
+                        },
+                        isError = isCustomError,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ringColor,
+                            unfocusedBorderColor = palette.divider,
+                            focusedTextColor = palette.ink,
+                            unfocusedTextColor = palette.ink,
+                            cursorColor = ringColor,
+                            focusedLabelColor = ringColor,
+                            unfocusedLabelColor = palette.muted,
+                            errorBorderColor = palette.danger,
+                            errorTextColor = palette.ink
+                        )
+                    )
                 } else {
                     Surface(color = palette.surfaceSoft, shape = RoundedCornerShape(12.dp)) {
                         Text(
-                            if (finished) "Бонус получен: +${selectedPreset.bonusCoins} ✦ · +${selectedPreset.bonusXp} XP"
-                            else "Бонус за завершение: +${selectedPreset.bonusCoins} ✦ · +${selectedPreset.bonusXp} XP",
+                            if (finished) "Бонус получен: +${formatDiamonds(bonusDiamondsHundredths)} 💎 · +$bonusXp XP"
+                            else "Бонус за завершение: +${formatDiamonds(bonusDiamondsHundredths)} 💎 · +$bonusXp XP",
                             color = palette.accent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1975,10 +2005,10 @@ private fun FocusTimerDialog(
                     }
                 }
 
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(16.dp))
 
                 // Кольцо прогресса и обратный отсчёт
-                Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
                     val trackColor = palette.surfaceSoft
                     Canvas(Modifier.fillMaxSize()) {
                         val strokeW = 14.dp.toPx()
@@ -2005,13 +2035,13 @@ private fun FocusTimerDialog(
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (finished) {
-                            Text("🎉", fontSize = 36.sp)
+                            Text("🎉", fontSize = 34.sp)
                             Text("Готово!", color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         } else {
                             Text(
                                 "$minsText:$secsText",
                                 color = palette.ink,
-                                fontSize = 42.sp,
+                                fontSize = if (remainingSeconds >= 6000) 34.sp else 40.sp,
                                 fontWeight = FontWeight.Bold,
                                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                             )
@@ -2024,7 +2054,7 @@ private fun FocusTimerDialog(
                     }
                 }
 
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(18.dp))
 
                 if (finished) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2082,6 +2112,7 @@ private fun FocusTimerDialog(
                                     isRunning = true
                                 }
                             },
+                            enabled = !isCustomError && selectedMinutes >= 1,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ringColor, contentColor = Color.White)
@@ -2110,7 +2141,7 @@ private fun FocusTimerDialog(
             titleContentColor = palette.ink,
             textContentColor = palette.muted,
             title = { Text("Остановить таймер?") },
-            text = { Text("Если выйти сейчас, текущая сессия сбросится без начисления бонусных монет и XP.") },
+            text = { Text("Если выйти сейчас, текущая сессия сбросится без начисления алмазиков и XP.") },
             confirmButton = {
                 TextButton(onClick = {
                     askExit = false
@@ -2201,7 +2232,7 @@ fun ChatScreen() {
 @Composable
 fun WorldScreen(
     userName: String,
-    coins: Int,
+    diamondsHundredths: Int,
     items: MutableList<RoomItem>,
     wallpaperId: String,
     showHints: Boolean,
@@ -2298,7 +2329,11 @@ fun WorldScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text("Вещей: ${items.size} · Баланс: $coins ✦", color = palette.muted, fontSize = 12.sp)
+                Text(
+                    "Вещей: ${items.size} · Баланс: ${formatDiamonds(diamondsHundredths)} 💎",
+                    color = palette.muted,
+                    fontSize = 12.sp
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { showWallpapers = true }) {
@@ -2984,7 +3019,7 @@ private fun WallpaperDialog(
 fun ProgressScreen(
     tasks: List<TaskItem>,
     selectedDate: LocalDate,
-    coins: Int,
+    diamondsHundredths: Int,
     levelInfo: LevelInfo,
     streak: Int,
     totalCompleted: Int,
@@ -3004,7 +3039,7 @@ fun ProgressScreen(
                     Text("Уровень ${levelInfo.level}", color = palette.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("${levelInfo.xpInLevel} / ${levelInfo.xpForNext} XP до следующего уровня", color = palette.muted, fontSize = 12.sp)
                 }
-                Text("✦ $coins", color = palette.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("💎 ${formatDiamonds(diamondsHundredths)}", color = palette.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             LinearProgressIndicator(
                 progress = { levelInfo.progress },
@@ -3015,11 +3050,11 @@ fun ProgressScreen(
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStatCard("Серия", "$streak дн.", palette.accent, Modifier.weight(1f))
-            MiniStatCard("Закрыто", "$totalCompleted", palette.green, Modifier.weight(1f))
+            MiniStatCard("Закрыто задач", "$totalCompleted", palette.green, Modifier.weight(1f))
             MiniStatCard("Фокус", "$focusSessions", Color(0xFFD9943A), Modifier.weight(1f))
         }
         Panel {
-            Text("Выбранный день", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(formatReadableDate(selectedDate), color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             LinearProgressIndicator(
                 progress = { if (dayTasks.isEmpty()) 0f else doneToday.toFloat() / dayTasks.size },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).height(7.dp).clip(RoundedCornerShape(4.dp)),
@@ -3086,12 +3121,19 @@ private fun MiniStatCard(label: String, value: String, valueColor: Color, modifi
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
             .background(palette.surface)
-            .padding(vertical = 12.dp, horizontal = 8.dp),
+            .padding(vertical = 12.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(value, color = valueColor, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Spacer(Modifier.height(2.dp))
-        Text(label, color = palette.muted, fontSize = 11.sp, maxLines = 1)
+        Text(
+            label,
+            color = palette.muted,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            maxLines = 2,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -3109,7 +3151,7 @@ fun ProfileScreen(
     avatarFrame: String,
     bannerFile: String?,
     bannerPreset: String,
-    coins: Int,
+    diamondsHundredths: Int,
     levelInfo: LevelInfo,
     streak: Int,
     totalCompleted: Int,
@@ -3190,11 +3232,9 @@ fun ProfileScreen(
     val currentStatus = StatusOptions.find { it.id == userStatus } ?: StatusOptions.first()
     val currentTitle = TitleOptions.find { it.id == userTitleId } ?: TitleOptions.first()
     val preset = BannerPresets.find { it.id == bannerPreset } ?: BannerPresets.first()
-
     val pinnedBadgeObjects = pinnedBadges.mapNotNull { id -> badges.find { it.id == id && it.unlocked } }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // Верхняя панель
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -3211,14 +3251,12 @@ fun ProfileScreen(
             }
         }
 
-        // Карточка визитки с обложкой и перекрывающей аватаркой
         Box(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .height(216.dp)
         ) {
-            // Обложка (баннер)
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -3237,7 +3275,6 @@ fun ProfileScreen(
                 } else {
                     BannerPresetCanvas(preset = preset, modifier = Modifier.fillMaxSize())
                 }
-                // Лёгкое затемнение снизу для глубины и контраста
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -3247,7 +3284,6 @@ fun ProfileScreen(
                             )
                         )
                 )
-                // Кнопка смены обложки
                 Surface(
                     onClick = { showBannerDialog = true },
                     color = Color.Black.copy(alpha = 0.36f),
@@ -3265,7 +3301,6 @@ fun ProfileScreen(
                 }
             }
 
-            // Аватарка с формой и рамкой
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
@@ -3291,7 +3326,6 @@ fun ProfileScreen(
                 }
             }
 
-            // Бейдж статуса справа под обложкой
             Surface(
                 onClick = { showStatusDialog = true },
                 color = palette.surface,
@@ -3310,7 +3344,6 @@ fun ProfileScreen(
             }
         }
 
-        // Имя, @ник, титул, био и XP-бар
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(userName, color = palette.ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
@@ -3331,7 +3364,6 @@ fun ProfileScreen(
             }
         }
 
-        // Реальная шкала уровня (XP)
         Panel {
             Row(
                 Modifier.fillMaxWidth(),
@@ -3340,7 +3372,7 @@ fun ProfileScreen(
             ) {
                 Text("Уровень ${levelInfo.level}", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text(
-                    "${levelInfo.xpInLevel} / ${levelInfo.xpForNext} XP · $coins ✦",
+                    "${levelInfo.xpInLevel} / ${levelInfo.xpForNext} XP · ${formatDiamonds(diamondsHundredths)} 💎",
                     color = palette.accent,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp
@@ -3354,17 +3386,15 @@ fun ProfileScreen(
             )
         }
 
-        // Мини-сводка в 3 плитках
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MiniStatCard("Серия", "$streak дн.", palette.accent, Modifier.weight(1f))
-            MiniStatCard("Задач", "$totalCompleted", palette.green, Modifier.weight(1f))
+            MiniStatCard("Закрыто задач", "$totalCompleted", palette.green, Modifier.weight(1f))
             MiniStatCard("Вещей", "$roomItemsCount", Color(0xFFD9943A), Modifier.weight(1f))
         }
 
-        // Витрина значков (4 слота)
         Panel {
             Row(
                 Modifier.fillMaxWidth(),
@@ -3421,7 +3451,6 @@ fun ProfileScreen(
             }
         }
 
-        // Быстрый вход в настройки
         Panel {
             Row(
                 Modifier
@@ -3439,19 +3468,10 @@ fun ProfileScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Настройки приложения", color = palette.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Text("Тема: ${themeLabel(themeMode)} · комната · сброс", color = palette.muted, fontSize = 12.sp)
+                    Text("Тема: ${themeLabel(themeMode)} · интерфейс · сброс", color = palette.muted, fontSize = 12.sp)
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = palette.muted)
             }
-        }
-
-        // Подключения (заглушки)
-        Panel {
-            Text("Подключения", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Spacer(Modifier.height(4.dp))
-            SettingRow("Дневник.ру", "Не подключён")
-            SettingRow("УМСКУЛ", "Не подключён")
-            SettingRow("Локальный ИИ на ноутбуке", "Не подключён")
         }
         Spacer(Modifier.height(12.dp))
     }
@@ -3620,7 +3640,6 @@ private fun ProfileAvatarView(
     val borderWidth = if (frameId == "none") 3.dp else 4.dp
 
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        // Неоновое свечение сзади
         if (frameId == "neon") {
             Box(
                 Modifier
@@ -3629,7 +3648,6 @@ private fun ProfileAvatarView(
             )
         }
 
-        // Основа аватарки
         Box(
             Modifier
                 .size(innerSize)
@@ -3655,7 +3673,6 @@ private fun ProfileAvatarView(
             }
         }
 
-        // Декоративные звёздочки или лепестки для соответствующих рамок
         if (frameId == "stars") {
             Canvas(Modifier.fillMaxSize()) {
                 drawSparkle(Offset(size.toPx() * 0.14f, size.toPx() * 0.16f), 6.dp.toPx(), Color(0xFFFFD56B))
@@ -3893,7 +3910,7 @@ private fun EditProfileInfoDialog(
         Surface(
             color = palette.surface,
             shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp).imePadding()
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp)) {
                 Text("Редактировать профиль", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -4094,7 +4111,7 @@ private fun BadgesShowcaseDialog(
     }
 }
 
-// ---------------- Полноценные настройки ----------------
+// ---------------- Настройки (без фона комнаты) ----------------
 
 @Composable
 fun SettingsScreen(
@@ -4102,8 +4119,6 @@ fun SettingsScreen(
     onThemeChange: (String) -> Unit,
     userName: String,
     onNameChange: (String) -> Unit,
-    wallpaperId: String,
-    onWallpaperChange: (String) -> Unit,
     showHints: Boolean,
     onShowHintsChange: (Boolean) -> Unit,
     hapticsEnabled: Boolean,
@@ -4155,42 +4170,6 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f),
                     onClick = { onThemeChange("dark") }
                 )
-            }
-
-            Spacer(Modifier.height(16.dp))
-            Text("Фон комнаты", color = palette.muted, fontSize = 12.sp)
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RoomWallpapers.forEach { wp ->
-                    val active = wp.id == wallpaperId
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.bg)
-                            .border(
-                                width = if (active) 2.dp else 1.dp,
-                                color = if (active) palette.accent else palette.divider,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .clickable { onWallpaperChange(wp.id) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp)
-                    ) {
-                        Box(
-                            Modifier.size(28.dp).clip(CircleShape)
-                                .background(Brush.verticalGradient(listOf(wp.wallTop, wp.floorTop)))
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            wp.name.split(" ").first(),
-                            color = palette.ink,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
             }
         }
 
@@ -4250,7 +4229,7 @@ fun SettingsScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Сбросить прогресс", color = palette.danger, fontWeight = FontWeight.Medium)
-                    Text("Вернёт 120 монет, 0 XP, снимет отметки и обнулит серию", color = palette.muted, fontSize = 12.sp)
+                    Text("Вернёт 120 алмазиков, 0 XP, снимет отметки и обнулит серию", color = palette.muted, fontSize = 12.sp)
                 }
             }
         }
@@ -4259,7 +4238,7 @@ fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Info, null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("LifeQuest 0.3", color = palette.ink, fontWeight = FontWeight.Bold)
+                Text("LifeQuest 0.4", color = palette.ink, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(4.dp))
             Text(
@@ -4332,7 +4311,7 @@ fun SettingsScreen(
             titleContentColor = palette.ink,
             textContentColor = palette.muted,
             title = { Text("Сбросить прогресс?") },
-            text = { Text("Баланс станет 120 монет, опыт, фокус-сессии, серия и отметки на всех задачах обнулятся. Сами задачи останутся.") },
+            text = { Text("Баланс станет 120 алмазиков, опыт, фокус-сессии, серия и отметки на всех задачах обнулятся. Сами задачи останутся.") },
             confirmButton = {
                 TextButton(onClick = {
                     onResetProgress()
@@ -4412,14 +4391,4 @@ private fun SwitchSettingRow(
             )
         )
     }
-}
-
-@Composable
-fun SettingRow(name: String, status: String) {
-    val palette = LocalAppPalette.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(name, color = palette.ink)
-        Text(status, color = palette.muted, fontSize = 12.sp)
-    }
-    HorizontalDivider(color = palette.divider)
 }
