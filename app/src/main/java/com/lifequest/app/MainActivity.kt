@@ -52,8 +52,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -65,13 +70,17 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -131,9 +140,146 @@ private val DarkPalette = AppPalette(
 
 private val LocalAppPalette = staticCompositionLocalOf { LightPalette }
 
+// ---------------- Константы задач ----------------
+
+private val TaskCategories = listOf("Учёба", "Языки", "Проект", "Спорт", "Быт", "Отдых")
+
+private val TaskColorOptions = listOf(
+    0xFF7655D9L, // Фиолетовый
+    0xFF2FA48FL, // Бирюзовый
+    0xFFE06D7EL, // Коралловый
+    0xFFD9943AL, // Янтарный
+    0xFF4A86D9L, // Синий
+    0xFF6B9E5CL  // Шалфей
+)
+
+private val TaskDurations = listOf(5, 10, 15, 20, 25, 30, 45, 60)
+
+private val TaskRewards = listOf(5, 10, 15, 20, 25, 35, 50)
+
+data class FocusPreset(val minutes: Int, val bonusCoins: Int, val bonusXp: Int)
+
+private val FocusPresets = listOf(
+    FocusPreset(15, 10, 15),
+    FocusPreset(25, 18, 25),
+    FocusPreset(45, 35, 45)
+)
+
+// ---------------- Константы профиля ----------------
+
+data class BannerPreset(
+    val id: String,
+    val name: String,
+    val start: Color,
+    val end: Color,
+    val isNight: Boolean = false,
+    val hasClouds: Boolean = false
+)
+
+private val BannerPresets = listOf(
+    BannerPreset("lavender_sunset", "Лаванда", Color(0xFF7F5AF0), Color(0xFFE5A9F2), hasClouds = true),
+    BannerPreset("night_sky", "Ночное небо", Color(0xFF16132B), Color(0xFF3E316A), isNight = true),
+    BannerPreset("peach_dream", "Персик", Color(0xFFFFB28B), Color(0xFFFFDCE5), hasClouds = true),
+    BannerPreset("mint_breeze", "Мята", Color(0xFF5DC19E), Color(0xFFCFF6E8), hasClouds = true),
+    BannerPreset("rose_dawn", "Рассвет", Color(0xFFDC6E9A), Color(0xFF8E72E3)),
+    BannerPreset("graphite", "Графит", Color(0xFF282436), Color(0xFF524A6B))
+)
+
+data class StatusOption(val id: String, val emoji: String, val label: String)
+
+private val StatusOptions = listOf(
+    StatusOption("focus", "🎯", "В фокусе"),
+    StatusOption("study", "📚", "Учусь"),
+    StatusOption("chill", "☕", "Чиллю"),
+    StatusOption("dnd", "🌙", "Не беспокоить"),
+    StatusOption("spark", "✨", "Вдохновение")
+)
+
+data class AvatarShapeOption(val id: String, val label: String)
+
+private val AvatarShapes = listOf(
+    AvatarShapeOption("circle", "Круг"),
+    AvatarShapeOption("squircle", "Квадрат"),
+    AvatarShapeOption("arch", "Арка")
+)
+
+data class AvatarFrameOption(val id: String, val label: String)
+
+private val AvatarFrames = listOf(
+    AvatarFrameOption("none", "Обычная"),
+    AvatarFrameOption("solid", "Обводка"),
+    AvatarFrameOption("neon", "Неон"),
+    AvatarFrameOption("stars", "Звёзды"),
+    AvatarFrameOption("petals", "Лепестки")
+)
+
+data class TitleOption(val id: String, val label: String, val condition: String)
+
+private val TitleOptions = listOf(
+    TitleOption("novice", "Новичок", "Доступен сразу"),
+    TitleOption("night_explorer", "Ночной исследователь", "Доступен сразу"),
+    TitleOption("dreamer", "Мечтатель", "Доступен сразу"),
+    TitleOption("collector", "Коллекционер", "8+ вещей в комнате"),
+    TitleOption("streak_keeper", "Хранитель серии", "Серия 3 дня подряд"),
+    TitleOption("focus_master", "Мастер фокуса", "1 фокус-сессия")
+)
+
+data class BadgeItem(
+    val id: String,
+    val emoji: String,
+    val title: String,
+    val description: String,
+    val unlocked: Boolean
+)
+
+data class LevelInfo(
+    val level: Int,
+    val xpInLevel: Int,
+    val xpForNext: Int,
+    val progress: Float
+)
+
+private fun calculateLevelInfo(totalXp: Int): LevelInfo {
+    var remaining = totalXp.coerceAtLeast(0)
+    var level = 1
+    var needed = 100
+    while (remaining >= needed) {
+        remaining -= needed
+        level++
+        needed = 100 + (level - 1) * 50
+    }
+    return LevelInfo(
+        level = level,
+        xpInLevel = remaining,
+        xpForNext = needed,
+        progress = (remaining.toFloat() / needed.toFloat()).coerceIn(0f, 1f)
+    )
+}
+
+private fun avatarShapeForId(id: String): Shape = when (id) {
+    "squircle" -> RoundedCornerShape(24.dp)
+    "arch" -> RoundedCornerShape(
+        topStartPercent = 50,
+        topEndPercent = 50,
+        bottomStartPercent = 14,
+        bottomEndPercent = 14
+    )
+    else -> CircleShape
+}
+
 // ---------------- Модели данных ----------------
 
-data class Quest(val title: String, val detail: String, val reward: Int, val done: Boolean = false)
+data class TaskItem(
+    val id: String,
+    val title: String,
+    val category: String,
+    val colorHex: Long,
+    val durationMin: Int,
+    val reward: Int,
+    val repeatType: String, // "once", "daily", "weekdays"
+    val dateIso: String,    // для once — точная дата; для repeat — дата старта
+    val completedDates: Set<String> = emptySet()
+)
 
 data class ChatLine(val text: String, val user: Boolean)
 
@@ -275,10 +421,178 @@ private fun defaultRoomItems(): List<RoomItem> = listOf(
     RoomItem("def_cat", "emoji", "🐈", "Кот", 0.46f, 0.85f, scale = 0.98f, zIndex = 6)
 )
 
+private fun defaultTasks(today: LocalDate = LocalDate.now()): List<TaskItem> {
+    val iso = today.toString()
+    return listOf(
+        TaskItem("def_jp", "Повторить японские слова", "Языки", 0xFF2FA48FL, 15, 15, "daily", iso),
+        TaskItem("def_math", "Разобрать тему по математике", "Учёба", 0xFF7655D9L, 30, 25, "weekdays", iso),
+        TaskItem("def_chaser", "Поработать над Chaser", "Проект", 0xFFE06D7EL, 20, 20, "daily", iso)
+    )
+}
+
 private fun roomItemBaseDp(item: RoomItem): Float =
     if (item.type == "image") 104f * item.scale else 62f * item.scale
 
-// ---------------- Сохранение комнаты и работа с картинками ----------------
+// ---------------- Логика задач и серии ----------------
+
+private fun isTaskVisibleOnDate(task: TaskItem, date: LocalDate): Boolean {
+    val dateStr = date.toString()
+    if (dateStr in task.completedDates) return true
+    val anchor = runCatching { LocalDate.parse(task.dateIso) }.getOrNull() ?: date
+    return when (task.repeatType) {
+        "daily" -> !date.isBefore(anchor)
+        "weekdays" -> !date.isBefore(anchor) && date.dayOfWeek.value in 1..5
+        else -> task.dateIso == dateStr
+    }
+}
+
+private fun repeatShortLabel(repeatType: String): String = when (repeatType) {
+    "daily" -> "Каждый день"
+    "weekdays" -> "Пн–Пт"
+    else -> "Разово"
+}
+
+private fun formatReadableDate(date: LocalDate): String {
+    val monthName = date.month.getDisplayName(TextStyle.FULL, Locale("ru"))
+    return "${date.dayOfMonth} $monthName ${date.year}"
+}
+
+private fun calculateStreak(tasks: List<TaskItem>, today: LocalDate = LocalDate.now()): Int {
+    val doneDates = mutableSetOf<LocalDate>()
+    tasks.forEach { task ->
+        task.completedDates.forEach { ds ->
+            runCatching { LocalDate.parse(ds) }.getOrNull()?.let { doneDates.add(it) }
+        }
+    }
+    if (doneDates.isEmpty()) return 0
+    var cursor = if (today in doneDates) today else today.minusDays(1)
+    if (cursor !in doneDates) return 0
+    var streak = 0
+    while (cursor in doneDates) {
+        streak++
+        cursor = cursor.minusDays(1)
+    }
+    return streak
+}
+
+private fun computeBadges(
+    totalCompleted: Int,
+    streak: Int,
+    roomCount: Int,
+    hasGalleryItem: Boolean,
+    focusSessions: Int,
+    hasCustomTask: Boolean
+): List<BadgeItem> = listOf(
+    BadgeItem("first_task", "🏅", "Первые шаги", "Выполни первую задачу", totalCompleted >= 1),
+    BadgeItem("five_tasks", "🔥", "Разогрев", "Закрой 5 задач", totalCompleted >= 5),
+    BadgeItem("streak_3", "⚡", "В ритме", "Серия 3 дня подряд", streak >= 3),
+    BadgeItem("streak_7", "👑", "Хранитель серии", "Серия 7 дней подряд", streak >= 7),
+    BadgeItem("collector", "🛋️", "Коллекционер", "8+ вещей в комнате", roomCount >= 8),
+    BadgeItem("gallery_item", "🖼️", "Дизайнер", "Добавь вещь из галереи", hasGalleryItem),
+    BadgeItem("focus_hero", "⏱️", "В потоке", "Заверши таймер фокуса", focusSessions >= 1),
+    BadgeItem("custom_task", "✍️", "Свои правила", "Создай свою задачу", hasCustomTask)
+)
+
+private fun isTitleUnlocked(
+    id: String,
+    roomCount: Int,
+    streak: Int,
+    focusSessions: Int
+): Boolean = when (id) {
+    "collector" -> roomCount >= 8
+    "streak_keeper" -> streak >= 3
+    "focus_master" -> focusSessions >= 1
+    else -> true
+}
+
+// ---------------- Сохранение данных ----------------
+
+private fun saveTasks(prefs: SharedPreferences, tasks: List<TaskItem>) {
+    val arr = JSONArray()
+    tasks.forEach { t ->
+        val obj = JSONObject()
+        obj.put("id", t.id)
+        obj.put("title", t.title)
+        obj.put("category", t.category)
+        obj.put("color", t.colorHex)
+        obj.put("duration", t.durationMin)
+        obj.put("reward", t.reward)
+        obj.put("repeat", t.repeatType)
+        obj.put("date", t.dateIso)
+        val doneArr = JSONArray()
+        t.completedDates.forEach { doneArr.put(it) }
+        obj.put("doneDates", doneArr)
+        arr.put(obj)
+    }
+    prefs.edit().putString("tasks_json", arr.toString()).apply()
+}
+
+private fun loadTasks(prefs: SharedPreferences): List<TaskItem> {
+    val raw = prefs.getString("tasks_json", null)
+    if (raw == null) {
+        // Мягкая миграция отметок из LifeQuest 0.2
+        val defaults = defaultTasks()
+        val legacyDone = prefs.getStringSet("completed_tasks", emptySet()) ?: emptySet()
+        val todayStr = LocalDate.now().toString()
+        val migrated = defaults.mapIndexed { idx, task ->
+            if (legacyDone.contains(idx.toString())) task.copy(completedDates = setOf(todayStr)) else task
+        }
+        saveTasks(prefs, migrated)
+        return migrated
+    }
+    return try {
+        val arr = JSONArray(raw)
+        val result = mutableListOf<TaskItem>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.getJSONObject(i)
+            val doneSet = mutableSetOf<String>()
+            val doneArr = obj.optJSONArray("doneDates")
+            if (doneArr != null) {
+                for (j in 0 until doneArr.length()) {
+                    val s = doneArr.optString(j)
+                    if (s.isNotBlank()) doneSet.add(s)
+                }
+            }
+            result.add(
+                TaskItem(
+                    id = obj.getString("id"),
+                    title = obj.getString("title"),
+                    category = obj.optString("category", "Учёба"),
+                    colorHex = obj.optLong("color", TaskColorOptions.first()),
+                    durationMin = obj.optInt("duration", 15).coerceIn(5, 180),
+                    reward = obj.optInt("reward", 15).coerceIn(5, 200),
+                    repeatType = obj.optString("repeat", "once"),
+                    dateIso = obj.optString("date", LocalDate.now().toString()),
+                    completedDates = doneSet
+                )
+            )
+        }
+        result
+    } catch (_: Exception) {
+        defaultTasks()
+    }
+}
+
+private fun savePinnedBadges(prefs: SharedPreferences, ids: List<String>) {
+    val arr = JSONArray()
+    ids.take(4).forEach { arr.put(it) }
+    prefs.edit().putString("pinned_badges_json", arr.toString()).apply()
+}
+
+private fun loadPinnedBadges(prefs: SharedPreferences): List<String> {
+    val raw = prefs.getString("pinned_badges_json", null) ?: return emptyList()
+    return try {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i)
+                if (id.isNotBlank() && id !in this) add(id)
+            }
+        }.take(4)
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
 
 private fun saveRoomItems(prefs: SharedPreferences, items: List<RoomItem>) {
     val arr = JSONArray()
@@ -327,9 +641,16 @@ private fun loadRoomItems(prefs: SharedPreferences): List<RoomItem> {
     }
 }
 
-private fun importGalleryImage(context: Context, uri: Uri): String? {
+// ---------------- Работа с картинками (комната + профиль) ----------------
+
+private fun importBitmapToDir(
+    context: Context,
+    uri: Uri,
+    dirName: String,
+    prefix: String,
+    maxSide: Int
+): String? {
     return try {
-        val maxSide = 600
         val bitmap: Bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
@@ -378,40 +699,40 @@ private fun importGalleryImage(context: Context, uri: Uri): String? {
             }
         }
 
-        val dir = File(context.filesDir, "room_items")
+        val dir = File(context.filesDir, dirName)
         if (!dir.exists()) dir.mkdirs()
-        val fileName = "item_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.png"
+        val fileName = "${prefix}_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.png"
         val outFile = File(dir, fileName)
         FileOutputStream(outFile).use { fos ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
         }
         bitmap.recycle()
         fileName
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
         null
     }
 }
 
-private fun loadRoomBitmap(context: Context, fileName: String): ImageBitmap? {
+private fun loadBitmapFromDir(context: Context, dirName: String, fileName: String): ImageBitmap? {
     return try {
-        val file = File(File(context.filesDir, "room_items"), fileName)
+        val file = File(File(context.filesDir, dirName), fileName)
         if (!file.exists()) return null
         BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
         null
     }
 }
 
-private fun deleteRoomImageFile(context: Context, fileName: String) {
+private fun deleteFileFromDir(context: Context, dirName: String, fileName: String) {
     try {
-        val file = File(File(context.filesDir, "room_items"), fileName)
+        val file = File(File(context.filesDir, dirName), fileName)
         if (file.exists()) file.delete()
     } catch (_: Exception) { }
 }
 
-private fun clearAllRoomImages(context: Context) {
+private fun clearAllFilesInDir(context: Context, dirName: String) {
     try {
-        val dir = File(context.filesDir, "room_items")
+        val dir = File(context.filesDir, dirName)
         if (dir.exists()) dir.listFiles()?.forEach { it.delete() }
     } catch (_: Exception) { }
 }
@@ -441,31 +762,54 @@ fun LifeQuestApp() {
     var tab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
 
+    // Настройки и профиль
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "system") ?: "system") }
     var userName by remember { mutableStateOf(prefs.getString("user_name", "Ульяна") ?: "Ульяна") }
+    var userHandle by remember { mutableStateOf(prefs.getString("user_handle", "lifequest") ?: "lifequest") }
+    var userBio by remember { mutableStateOf(prefs.getString("user_bio", "Строю привычки и собираю уютный мир ✨") ?: "") }
+    var userStatus by remember { mutableStateOf(prefs.getString("user_status", "focus") ?: "focus") }
+    var userTitleId by remember { mutableStateOf(prefs.getString("user_title", "novice") ?: "novice") }
+    var avatarFile by remember { mutableStateOf(prefs.getString("avatar_file", null)) }
+    var avatarShape by remember { mutableStateOf(prefs.getString("avatar_shape", "circle") ?: "circle") }
+    var avatarFrame by remember { mutableStateOf(prefs.getString("avatar_frame", "solid") ?: "solid") }
+    var bannerFile by remember { mutableStateOf(prefs.getString("banner_file", null)) }
+    var bannerPreset by remember { mutableStateOf(prefs.getString("banner_preset", "lavender_sunset") ?: "lavender_sunset") }
+    val pinnedBadges = remember { mutableStateListOf<String>().apply { addAll(loadPinnedBadges(prefs)) } }
+
     var showHints by remember { mutableStateOf(prefs.getBoolean("show_hints", true)) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics_enabled", true)) }
     var roomWallpaperId by remember { mutableStateOf(prefs.getString("room_wallpaper", "lavender") ?: "lavender") }
 
+    // Прогресс и экономика
     var coins by remember { mutableIntStateOf(prefs.getInt("coins", 120)) }
+    var totalXp by remember { mutableIntStateOf(prefs.getInt("total_xp", 0)) }
+    var focusSessions by remember { mutableIntStateOf(prefs.getInt("focus_sessions", 0)) }
+    var archivedCompleted by remember { mutableIntStateOf(prefs.getInt("archived_completed", 0)) }
+    var hasGalleryFlag by remember { mutableStateOf(prefs.getBoolean("earned_gallery_flag", false)) }
+    var hasCustomTaskFlag by remember { mutableStateOf(prefs.getBoolean("earned_custom_flag", false)) }
+
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var activeFocusTask by remember { mutableStateOf<TaskItem?>(null) }
+    var showFocusDialog by remember { mutableStateOf(false) }
 
-    val tasks = remember {
-        val defaults = listOf(
-            Quest("Повторить японские слова", "Японский · 15 минут", 15),
-            Quest("Разобрать тему по математике", "Школа · 30 минут", 25),
-            Quest("Поработать над Chaser", "Робототехника · 20 минут", 20)
-        )
-        val saved = prefs.getStringSet("completed_tasks", emptySet()) ?: emptySet()
-        mutableStateListOf<Quest>().apply {
-            defaults.forEachIndexed { index, task -> add(task.copy(done = saved.contains(index.toString()))) }
-        }
-    }
-
-    val roomItems = remember {
-        mutableStateListOf<RoomItem>().apply { addAll(loadRoomItems(prefs)) }
-    }
+    val tasks = remember { mutableStateListOf<TaskItem>().apply { addAll(loadTasks(prefs)) } }
+    val roomItems = remember { mutableStateListOf<RoomItem>().apply { addAll(loadRoomItems(prefs)) } }
     var roomResetVersion by remember { mutableIntStateOf(0) }
+
+    // Подсчёт статистики и наград
+    val streak = remember(tasks.toList()) { calculateStreak(tasks) }
+    val totalCompleted = archivedCompleted + tasks.sumOf { it.completedDates.size }
+    val hasGalleryItem = hasGalleryFlag || roomItems.any { it.type == "image" }
+    val hasCustomTask = hasCustomTaskFlag || tasks.any { !it.id.startsWith("def_") }
+    val levelInfo = calculateLevelInfo(totalXp)
+    val badges = computeBadges(
+        totalCompleted = totalCompleted,
+        streak = streak,
+        roomCount = roomItems.size,
+        hasGalleryItem = hasGalleryItem,
+        focusSessions = focusSessions,
+        hasCustomTask = hasCustomTask
+    )
 
     val isDark = when (themeMode) {
         "dark" -> true
@@ -512,6 +856,25 @@ fun LifeQuestApp() {
         }
     }
 
+    fun toggleTaskOnDate(task: TaskItem, date: LocalDate) {
+        val idx = tasks.indexOfFirst { it.id == task.id }
+        if (idx == -1) return
+        val dateStr = date.toString()
+        val wasDone = dateStr in tasks[idx].completedDates
+        val newDates = if (wasDone) tasks[idx].completedDates - dateStr else tasks[idx].completedDates + dateStr
+        tasks[idx] = tasks[idx].copy(completedDates = newDates)
+        if (!wasDone) {
+            coins += task.reward
+            totalXp += task.reward
+        } else {
+            coins = (coins - task.reward).coerceAtLeast(0)
+            totalXp = (totalXp - task.reward).coerceAtLeast(0)
+        }
+        if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        saveTasks(prefs, tasks)
+        prefs.edit().putInt("coins", coins).putInt("total_xp", totalXp).apply()
+    }
+
     CompositionLocalProvider(LocalAppPalette provides palette) {
         MaterialTheme(colorScheme = colorScheme) {
             Scaffold(
@@ -554,25 +917,36 @@ fun LifeQuestApp() {
                             onDate = { selectedDate = it },
                             tasks = tasks,
                             coins = coins,
-                            showHints = showHints
-                        ) { q ->
-                            val idx = tasks.indexOf(q)
-                            if (idx != -1) {
-                                val updated = q.copy(done = !q.done)
-                                tasks[idx] = updated
-                                coins = if (updated.done) coins + q.reward else (coins - q.reward).coerceAtLeast(0)
-                                if (hapticsEnabled) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            levelInfo = levelInfo,
+                            streak = streak,
+                            showHints = showHints,
+                            onToggleTask = { task -> toggleTaskOnDate(task, selectedDate) },
+                            onSaveTask = { task, isNew ->
+                                if (isNew) {
+                                    tasks.add(0, task)
+                                    hasCustomTaskFlag = true
+                                    prefs.edit().putBoolean("earned_custom_flag", true).apply()
+                                } else {
+                                    val idx = tasks.indexOfFirst { it.id == task.id }
+                                    if (idx != -1) tasks[idx] = task
                                 }
-                                prefs.edit()
-                                    .putInt("coins", coins)
-                                    .putStringSet(
-                                        "completed_tasks",
-                                        tasks.mapIndexedNotNull { i, task -> if (task.done) i.toString() else null }.toSet()
-                                    )
-                                    .apply()
+                                saveTasks(prefs, tasks)
+                                if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDeleteTask = { task ->
+                                val idx = tasks.indexOfFirst { it.id == task.id }
+                                if (idx != -1) {
+                                    archivedCompleted += tasks[idx].completedDates.size
+                                    tasks.removeAt(idx)
+                                    saveTasks(prefs, tasks)
+                                    prefs.edit().putInt("archived_completed", archivedCompleted).apply()
+                                }
+                            },
+                            onStartFocus = { taskOrNull ->
+                                activeFocusTask = taskOrNull
+                                showFocusDialog = true
                             }
-                        }
+                        )
 
                         1 -> ChatScreen()
 
@@ -588,12 +962,25 @@ fun LifeQuestApp() {
                                 roomWallpaperId = newId
                                 prefs.edit().putString("room_wallpaper", newId).apply()
                             },
+                            onGalleryItemAdded = {
+                                hasGalleryFlag = true
+                                prefs.edit().putBoolean("earned_gallery_flag", true).apply()
+                            },
                             onPersistItems = {
                                 saveRoomItems(prefs, roomItems)
                             }
                         )
 
-                        3 -> ProgressScreen(tasks, coins)
+                        3 -> ProgressScreen(
+                            tasks = tasks,
+                            selectedDate = selectedDate,
+                            coins = coins,
+                            levelInfo = levelInfo,
+                            streak = streak,
+                            totalCompleted = totalCompleted,
+                            focusSessions = focusSessions,
+                            badges = badges
+                        )
 
                         else -> {
                             if (showSettings) {
@@ -625,7 +1012,7 @@ fun LifeQuestApp() {
                                         prefs.edit().putBoolean("haptics_enabled", enabled).apply()
                                     },
                                     onResetRoom = {
-                                        clearAllRoomImages(context)
+                                        clearAllFilesInDir(context, "room_items")
                                         roomItems.clear()
                                         roomItems.addAll(defaultRoomItems())
                                         saveRoomItems(prefs, roomItems)
@@ -636,12 +1023,22 @@ fun LifeQuestApp() {
                                     },
                                     onResetProgress = {
                                         coins = 120
+                                        totalXp = 0
+                                        focusSessions = 0
+                                        archivedCompleted = 0
+                                        hasGalleryFlag = false
+                                        hasCustomTaskFlag = false
                                         for (i in tasks.indices) {
-                                            tasks[i] = tasks[i].copy(done = false)
+                                            tasks[i] = tasks[i].copy(completedDates = emptySet())
                                         }
+                                        saveTasks(prefs, tasks)
                                         prefs.edit()
                                             .putInt("coins", 120)
-                                            .putStringSet("completed_tasks", emptySet())
+                                            .putInt("total_xp", 0)
+                                            .putInt("focus_sessions", 0)
+                                            .putInt("archived_completed", 0)
+                                            .putBoolean("earned_gallery_flag", false)
+                                            .putBoolean("earned_custom_flag", false)
                                             .apply()
                                         Toast.makeText(context, "Прогресс сброшен", Toast.LENGTH_SHORT).show()
                                     },
@@ -650,14 +1047,107 @@ fun LifeQuestApp() {
                             } else {
                                 ProfileScreen(
                                     userName = userName,
+                                    userHandle = userHandle,
+                                    userBio = userBio,
+                                    userStatus = userStatus,
+                                    userTitleId = userTitleId,
+                                    avatarFile = avatarFile,
+                                    avatarShape = avatarShape,
+                                    avatarFrame = avatarFrame,
+                                    bannerFile = bannerFile,
+                                    bannerPreset = bannerPreset,
                                     coins = coins,
+                                    levelInfo = levelInfo,
+                                    streak = streak,
+                                    totalCompleted = totalCompleted,
+                                    roomItemsCount = roomItems.size,
+                                    focusSessions = focusSessions,
+                                    badges = badges,
+                                    pinnedBadges = pinnedBadges,
                                     themeMode = themeMode,
-                                    onOpenSettings = { showSettings = true }
+                                    onOpenSettings = { showSettings = true },
+                                    onUpdateInfo = { name, handle, bio, status, titleId ->
+                                        val cleanName = name.trim().ifEmpty { "Ульяна" }
+                                        val cleanHandle = handle.trim().removePrefix("@").replace(" ", "").ifEmpty { "lifequest" }
+                                        val cleanBio = bio.trim()
+                                        userName = cleanName
+                                        userHandle = cleanHandle
+                                        userBio = cleanBio
+                                        userStatus = status
+                                        userTitleId = titleId
+                                        prefs.edit()
+                                            .putString("user_name", cleanName)
+                                            .putString("user_handle", cleanHandle)
+                                            .putString("user_bio", cleanBio)
+                                            .putString("user_status", status)
+                                            .putString("user_title", titleId)
+                                            .apply()
+                                    },
+                                    onStatusChange = { status ->
+                                        userStatus = status
+                                        prefs.edit().putString("user_status", status).apply()
+                                    },
+                                    onAvatarFileChange = { newFile ->
+                                        avatarFile?.let { old -> if (old != newFile) deleteFileFromDir(context, "profile", old) }
+                                        avatarFile = newFile
+                                        prefs.edit().putString("avatar_file", newFile).apply()
+                                    },
+                                    onAvatarStyleChange = { shapeId, frameId ->
+                                        avatarShape = shapeId
+                                        avatarFrame = frameId
+                                        prefs.edit()
+                                            .putString("avatar_shape", shapeId)
+                                            .putString("avatar_frame", frameId)
+                                            .apply()
+                                    },
+                                    onBannerFileChange = { newFile ->
+                                        bannerFile?.let { old -> if (old != newFile) deleteFileFromDir(context, "profile", old) }
+                                        bannerFile = newFile
+                                        prefs.edit().putString("banner_file", newFile).apply()
+                                    },
+                                    onBannerPresetChange = { presetId ->
+                                        bannerPreset = presetId
+                                        bannerFile?.let { old -> deleteFileFromDir(context, "profile", old) }
+                                        bannerFile = null
+                                        prefs.edit()
+                                            .putString("banner_preset", presetId)
+                                            .remove("banner_file")
+                                            .apply()
+                                    },
+                                    onUpdatePinnedBadges = { newPinned ->
+                                        pinnedBadges.clear()
+                                        pinnedBadges.addAll(newPinned.take(4))
+                                        savePinnedBadges(prefs, pinnedBadges)
+                                    }
                                 )
                             }
                         }
                     }
                 }
+            }
+
+            if (showFocusDialog) {
+                FocusTimerDialog(
+                    task = activeFocusTask,
+                    isDoneToday = activeFocusTask?.let { selectedDate.toString() in it.completedDates } ?: false,
+                    onDismiss = { showFocusDialog = false },
+                    onAwardBonus = { bonusCoins, bonusXp ->
+                        coins += bonusCoins
+                        totalXp += bonusXp
+                        focusSessions += 1
+                        prefs.edit()
+                            .putInt("coins", coins)
+                            .putInt("total_xp", totalXp)
+                            .putInt("focus_sessions", focusSessions)
+                            .apply()
+                        if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onMarkTaskDone = { task ->
+                        if (selectedDate.toString() !in task.completedDates) {
+                            toggleTaskOnDate(task, selectedDate)
+                        }
+                    }
+                )
             }
         }
     }
@@ -688,115 +1178,950 @@ fun Panel(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-// ---------------- Главная ----------------
+// ---------------- Главная: календарь, свои задачи, фокус-таймер ----------------
 
 @Composable
 fun HomeScreen(
     date: LocalDate,
     onDate: (LocalDate) -> Unit,
-    tasks: List<Quest>,
+    tasks: List<TaskItem>,
     coins: Int,
+    levelInfo: LevelInfo,
+    streak: Int,
     showHints: Boolean,
-    onToggle: (Quest) -> Unit
+    onToggleTask: (TaskItem) -> Unit,
+    onSaveTask: (TaskItem, Boolean) -> Unit,
+    onDeleteTask: (TaskItem) -> Unit,
+    onStartFocus: (TaskItem?) -> Unit
 ) {
     val palette = LocalAppPalette.current
+    val today = LocalDate.now()
+    val weekStart = date.minusDays((date.dayOfWeek.value - 1).toLong())
+    val dateStr = date.toString()
+    val dayTasks = tasks.filter { isTaskVisibleOnDate(it, date) }
+    val doneCount = dayTasks.count { dateStr in it.completedDates }
+
+    var editingTask by remember { mutableStateOf<TaskItem?>(null) }
+    var showTaskDialog by remember { mutableStateOf(false) }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // Шапка с монетами и уровнем
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text("LifeQuest", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text("Твой день под контролем", color = palette.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f)) {
+                Text("LifeQuest · Ур. ${levelInfo.level}", color = palette.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Твой день под контролем", color = palette.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
             Surface(color = palette.surfaceSoft, shape = RoundedCornerShape(16.dp)) {
-                Text("✦ $coins", Modifier.padding(horizontal = 13.dp, vertical = 9.dp), color = palette.accent, fontWeight = FontWeight.Bold)
+                Text(
+                    "✦ $coins",
+                    Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                    color = palette.accent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
             }
         }
-        Panel {
-            Text(
-                date.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale("ru"))
-                    .replaceFirstChar { it.uppercase() } + " ${date.year}",
-                color = palette.ink,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                (-3..3).forEach { offset ->
-                    val d = date.plusDays(offset.toLong())
-                    val chosen = d == date
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (chosen) palette.accent else Color.Transparent)
-                            .clickable { onDate(d) }
-                            .padding(horizontal = 9.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("ru")).take(2),
-                            color = if (chosen) Color.White else palette.muted,
-                            fontSize = 11.sp
-                        )
-                        Text(
-                            "${d.dayOfMonth}",
-                            color = if (chosen) Color.White else palette.ink,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
+
+        // Недельная полоса календаря (Пн–Вс)
         Panel {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Задачи на день", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("${tasks.count { it.done }}/${tasks.size}", color = palette.accent, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(8.dp))
-            tasks.forEach { q ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onToggle(q) }.padding(vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(25.dp).clip(CircleShape)
-                            .background(if (q.done) palette.green else palette.surfaceSoft),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (q.done) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        date.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale("ru"))
+                            .replaceFirstChar { it.uppercase() } + " ${date.year}",
+                        color = palette.ink,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    if (date != today) {
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            onClick = { onDate(today) },
+                            color = palette.surfaceSoft,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                "Сегодня",
+                                color = palette.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
-                    Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                        Text(q.title, color = if (q.done) palette.muted else palette.ink, fontWeight = FontWeight.SemiBold)
-                        Text(q.detail, color = palette.muted, fontSize = 12.sp)
-                    }
-                    Text("+${q.reward}", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
-                HorizontalDivider(color = palette.divider)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onDate(date.minusWeeks(1)) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.ChevronLeft, contentDescription = "Прошлая неделя", tint = palette.muted)
+                    }
+                    IconButton(onClick = { onDate(date.plusWeeks(1)) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.ChevronRight, contentDescription = "Следующая неделя", tint = palette.muted)
+                    }
+                }
             }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                (0..6).forEach { offset ->
+                    val d = weekStart.plusDays(offset.toLong())
+                    val dStr = d.toString()
+                    val chosen = d == date
+                    val isToday = d == today
+                    val dTasks = tasks.filter { isTaskVisibleOnDate(it, d) }
+                    val dDone = dTasks.count { dStr in it.completedDates }
+                    val dotColor = when {
+                        dTasks.isNotEmpty() && dDone == dTasks.size -> palette.green
+                        dDone > 0 -> palette.accent
+                        dTasks.isNotEmpty() -> palette.muted.copy(alpha = 0.5f)
+                        else -> Color.Transparent
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (chosen) palette.accent else if (isToday) palette.surfaceSoft else Color.Transparent)
+                            .clickable { onDate(d) }
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Text(
+                            d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("ru")).take(2),
+                            color = if (chosen) Color.White else palette.muted,
+                            fontSize = 11.sp
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "${d.dayOfMonth}",
+                            color = if (chosen) Color.White else palette.ink,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(if (chosen && dotColor != Color.Transparent) Color.White else dotColor)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Карточка задач на выбранный день
+        Panel {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (date == today) "Задачи на сегодня" else "Задачи · ${date.dayOfMonth} ${date.month.getDisplayName(TextStyle.FULL, Locale("ru"))}",
+                        color = palette.ink,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (dayTasks.isEmpty()) "Свободный день" else "Выполнено $doneCount из ${dayTasks.size}",
+                        color = palette.muted,
+                        fontSize = 12.sp
+                    )
+                }
+                FilledTonalButton(
+                    onClick = {
+                        editingTask = null
+                        showTaskDialog = true
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = palette.surfaceSoft,
+                        contentColor = palette.accent
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Задача", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            if (dayTasks.isEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("На этот день задач пока нет", color = palette.muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Нажми «+ Задача», чтобы добавить разовое дело или привычку.",
+                        color = palette.muted,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                dayTasks.forEach { task ->
+                    val isDone = dateStr in task.completedDates
+                    val accentColor = Color(task.colorHex)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                editingTask = task
+                                showTaskDialog = true
+                            }
+                            .padding(vertical = 8.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Круглая отметка выполнения
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .clickable { onToggleTask(task) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(25.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDone) palette.green else accentColor.copy(alpha = 0.16f))
+                                    .border(
+                                        width = if (isDone) 0.dp else 2.dp,
+                                        color = if (isDone) Color.Transparent else accentColor,
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isDone) {
+                                    Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+
+                        // Цветная полоска + текст
+                        Column(Modifier.weight(1f).padding(start = 6.dp, end = 6.dp)) {
+                            Text(
+                                text = task.title,
+                                color = if (isDone) palette.muted else palette.ink,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(Modifier.size(7.dp).clip(CircleShape).background(accentColor))
+                                Text(
+                                    "${task.category} · ${task.durationMin} мин",
+                                    color = palette.muted,
+                                    fontSize = 11.sp,
+                                    maxLines = 1
+                                )
+                                if (task.repeatType != "once") {
+                                    Text(
+                                        "· ${repeatShortLabel(task.repeatType)}",
+                                        color = palette.accent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        // Награда + кнопка запуска таймера фокуса
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "+${task.reward} ✦",
+                                color = if (isDone) palette.green else palette.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Surface(
+                                onClick = { onStartFocus(task) },
+                                color = palette.surfaceSoft,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, null, tint = palette.accent, modifier = Modifier.size(13.dp))
+                                    Text("Фокус", color = palette.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = palette.divider)
+                }
+            }
+
             if (showHints) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Нажми на задачу, чтобы отметить выполнение и получить монеты.",
+                    "Кружок — отметить (+монеты и XP). Нажатие на задачу — изменить или удалить. Кнопка «Фокус» — запустить таймер.",
                     color = palette.muted,
                     fontSize = 11.sp
                 )
             }
         }
+
+        // Блок быстрого фокуса и серии
         Panel {
-            Text("Твой фокус", fontWeight = FontWeight.Bold, color = palette.ink, fontSize = 17.sp)
-            Text(
-                "Пока расписание заполняется вручную. Позже его сможет составлять ИИ-агент.",
-                color = palette.muted,
-                fontSize = 13.sp
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Timer, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Твой фокус", fontWeight = FontWeight.Bold, color = palette.ink, fontSize = 16.sp)
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        if (streak > 0) "Серия: $streak дн. подряд. Запусти таймер на 15–45 мин за бонус монет и XP."
+                        else "Запусти таймер фокуса (15 / 25 / 45 мин) и получи бонус монет и XP.",
+                        color = palette.muted,
+                        fontSize = 12.sp
+                    )
+                }
+                Button(
+                    onClick = { onStartFocus(null) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Старт", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
+    }
+
+    if (showTaskDialog) {
+        TaskEditorDialog(
+            initialTask = editingTask,
+            selectedDate = date,
+            onDismiss = { showTaskDialog = false },
+            onSave = { task, isNew ->
+                onSaveTask(task, isNew)
+                showTaskDialog = false
+            },
+            onDelete = { task ->
+                onDeleteTask(task)
+                showTaskDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun TaskEditorDialog(
+    initialTask: TaskItem?,
+    selectedDate: LocalDate,
+    onDismiss: () -> Unit,
+    onSave: (TaskItem, Boolean) -> Unit,
+    onDelete: (TaskItem) -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val isNew = initialTask == null
+
+    var title by remember { mutableStateOf(initialTask?.title ?: "") }
+    var category by remember { mutableStateOf(initialTask?.category ?: TaskCategories.first()) }
+    var colorHex by remember { mutableLongStateOf(initialTask?.colorHex ?: TaskColorOptions.first()) }
+    var durationMin by remember { mutableIntStateOf(initialTask?.durationMin ?: 20) }
+    var reward by remember { mutableIntStateOf(initialTask?.reward ?: 20) }
+    var repeatType by remember { mutableStateOf(initialTask?.repeatType ?: "once") }
+    var targetDate by remember {
+        mutableStateOf(
+            initialTask?.dateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: selectedDate
+        )
+    }
+    var showConfirmDelete by remember { mutableStateOf(false) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = palette.surface,
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (isNew) "Новая задача" else "Редактировать задачу",
+                        color = palette.ink,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, null, tint = palette.muted)
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { if (it.length <= 60) title = it },
+                    label = { Text("Название") },
+                    placeholder = { Text("Например: Почитать 15 страниц") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.divider,
+                        focusedTextColor = palette.ink,
+                        unfocusedTextColor = palette.ink,
+                        cursorColor = palette.accent,
+                        focusedLabelColor = palette.accent,
+                        unfocusedLabelColor = palette.muted
+                    )
+                )
+
+                Spacer(Modifier.height(14.dp))
+                Text("Категория", color = palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TaskCategories.forEach { cat ->
+                        val active = cat == category
+                        Surface(
+                            onClick = { category = cat },
+                            color = if (active) palette.accent else palette.bg,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, if (active) palette.accent else palette.divider)
+                        ) {
+                            Text(
+                                cat,
+                                color = if (active) Color.White else palette.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Text("Цвет", color = palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TaskColorOptions.forEach { hex ->
+                        val selected = hex == colorHex
+                        Box(
+                            Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color(hex))
+                                .border(
+                                    width = if (selected) 3.dp else 0.dp,
+                                    color = if (selected) palette.ink else Color.Transparent,
+                                    shape = CircleShape
+                                )
+                                .clickable { colorHex = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Text("Длительность: $durationMin мин", color = palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TaskDurations.forEach { min ->
+                        val active = min == durationMin
+                        Surface(
+                            onClick = { durationMin = min },
+                            color = if (active) palette.accent else palette.bg,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                "$min м",
+                                color = if (active) Color.White else palette.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Text("Награда: +$reward ✦ и +$reward XP", color = palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TaskRewards.forEach { r ->
+                        val active = r == reward
+                        Surface(
+                            onClick = { reward = r },
+                            color = if (active) palette.accent else palette.bg,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                "+$r",
+                                color = if (active) Color.White else palette.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Text("Повторение", color = palette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("once" to "Разово", "daily" to "Каждый день", "weekdays" to "По будням").forEach { (id, lbl) ->
+                        val active = repeatType == id
+                        Surface(
+                            onClick = { repeatType = id },
+                            color = if (active) palette.accent else palette.bg,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                lbl,
+                                color = if (active) Color.White else palette.ink,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.bg)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { targetDate = targetDate.minusDays(1) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.ChevronLeft, null, tint = palette.ink)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            if (repeatType == "once") "Дата задачи" else "Начинать с даты",
+                            color = palette.muted,
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            formatReadableDate(targetDate),
+                            color = palette.ink,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                    }
+                    IconButton(onClick = { targetDate = targetDate.plusDays(1) }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.ChevronRight, null, tint = palette.ink)
+                    }
+                }
+
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (!isNew && initialTask != null) {
+                        OutlinedButton(
+                            onClick = { showConfirmDelete = true },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.6f))
+                        ) {
+                            Icon(Icons.Default.Delete, null, tint = palette.danger, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            val trimmed = title.trim()
+                            if (trimmed.isNotEmpty()) {
+                                val updated = TaskItem(
+                                    id = initialTask?.id ?: "task_${UUID.randomUUID().toString().take(8)}",
+                                    title = trimmed,
+                                    category = category,
+                                    colorHex = colorHex,
+                                    durationMin = durationMin,
+                                    reward = reward,
+                                    repeatType = repeatType,
+                                    dateIso = targetDate.toString(),
+                                    completedDates = initialTask?.completedDates ?: emptySet()
+                                )
+                                onSave(updated, isNew)
+                            }
+                        },
+                        enabled = title.trim().isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text(if (isNew) "Создать задачу" else "Сохранить", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showConfirmDelete && initialTask != null) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDelete = false },
+            containerColor = palette.surface,
+            titleContentColor = palette.ink,
+            textContentColor = palette.muted,
+            title = { Text("Удалить задачу?") },
+            text = { Text("«${initialTask.title}» будет удалена из расписания. Счётчик выполненных задач сохранится.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showConfirmDelete = false
+                    onDelete(initialTask)
+                }) { Text("Удалить", color = palette.danger, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDelete = false }) { Text("Отмена", color = palette.muted) }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FocusTimerDialog(
+    task: TaskItem?,
+    isDoneToday: Boolean,
+    onDismiss: () -> Unit,
+    onAwardBonus: (bonusCoins: Int, bonusXp: Int) -> Unit,
+    onMarkTaskDone: (TaskItem) -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val initialPreset = remember(task) {
+        when {
+            task == null -> FocusPresets[1]
+            task.durationMin >= 40 -> FocusPresets[2]
+            task.durationMin >= 22 -> FocusPresets[1]
+            else -> FocusPresets[0]
+        }
+    }
+
+    var selectedPreset by remember { mutableStateOf(initialPreset) }
+    var remainingSeconds by remember { mutableIntStateOf(initialPreset.minutes * 60) }
+    var endTimeMs by remember { mutableLongStateOf(0L) }
+    var isRunning by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
+    var bonusAwarded by remember { mutableStateOf(false) }
+    var askExit by remember { mutableStateOf(false) }
+
+    val totalSeconds = selectedPreset.minutes * 60
+    val progress = if (totalSeconds <= 0) 0f else (remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
+    val minsText = (remainingSeconds / 60).toString().padStart(2, '0')
+    val secsText = (remainingSeconds % 60).toString().padStart(2, '0')
+    val ringColor = task?.let { Color(it.colorHex) } ?: palette.accent
+
+    LaunchedEffect(isRunning, endTimeMs) {
+        if (isRunning && !finished) {
+            while (isRunning && remainingSeconds > 0) {
+                val leftMs = endTimeMs - System.currentTimeMillis()
+                val leftSec = ((leftMs + 999L) / 1000L).toInt().coerceAtLeast(0)
+                remainingSeconds = leftSec
+                if (leftSec <= 0) {
+                    isRunning = false
+                    finished = true
+                    if (!bonusAwarded) {
+                        bonusAwarded = true
+                        onAwardBonus(selectedPreset.bonusCoins, selectedPreset.bonusXp)
+                    }
+                    break
+                }
+                delay(250L)
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = {
+            if (isRunning || (remainingSeconds < totalSeconds && !finished)) askExit = true
+            else onDismiss()
+        },
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = !isRunning)
+    ) {
+        Surface(
+            color = palette.surface,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Таймер фокуса", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    IconButton(onClick = {
+                        if (isRunning || (remainingSeconds < totalSeconds && !finished)) askExit = true
+                        else onDismiss()
+                    }) {
+                        Icon(Icons.Default.Close, null, tint = palette.muted)
+                    }
+                }
+
+                Text(
+                    task?.title ?: "Свободная сессия фокуса",
+                    color = palette.muted,
+                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(14.dp))
+
+                // Выбор длительности до старта
+                if (!finished && remainingSeconds == totalSeconds && !isRunning) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FocusPresets.forEach { preset ->
+                            val active = preset == selectedPreset
+                            Surface(
+                                onClick = {
+                                    selectedPreset = preset
+                                    remainingSeconds = preset.minutes * 60
+                                },
+                                color = if (active) ringColor else palette.bg,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    Modifier.padding(vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        "${preset.minutes} мин",
+                                        color = if (active) Color.White else palette.ink,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                    Text(
+                                        "+${preset.bonusCoins} ✦",
+                                        color = if (active) Color.White.copy(alpha = 0.9f) else palette.muted,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Surface(color = palette.surfaceSoft, shape = RoundedCornerShape(12.dp)) {
+                        Text(
+                            if (finished) "Бонус получен: +${selectedPreset.bonusCoins} ✦ · +${selectedPreset.bonusXp} XP"
+                            else "Бонус за завершение: +${selectedPreset.bonusCoins} ✦ · +${selectedPreset.bonusXp} XP",
+                            color = palette.accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(22.dp))
+
+                // Кольцо прогресса и обратный отсчёт
+                Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+                    val trackColor = palette.surfaceSoft
+                    Canvas(Modifier.fillMaxSize()) {
+                        val strokeW = 14.dp.toPx()
+                        val pad = strokeW / 2f
+                        val arcSize = Size(size.width - strokeW, size.height - strokeW)
+                        drawArc(
+                            color = trackColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = Offset(pad, pad),
+                            size = arcSize,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = if (finished) Color(0xFF3E946F) else ringColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * (if (finished) 1f else progress),
+                            useCenter = false,
+                            topLeft = Offset(pad, pad),
+                            size = arcSize,
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (finished) {
+                            Text("🎉", fontSize = 36.sp)
+                            Text("Готово!", color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        } else {
+                            Text(
+                                "$minsText:$secsText",
+                                color = palette.ink,
+                                fontSize = 42.sp,
+                                fontWeight = FontWeight.Bold,
+                                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                            )
+                            Text(
+                                if (isRunning) "В процессе..." else if (remainingSeconds < totalSeconds) "На паузе" else "Готов к старту",
+                                color = palette.muted,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(22.dp))
+
+                if (finished) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (task != null && !isDoneToday) {
+                            Button(
+                                onClick = {
+                                    onMarkTaskDone(task)
+                                    onDismiss()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.green, contentColor = Color.White)
+                            ) {
+                                Icon(Icons.Default.Check, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Отметить задачу выполненной", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = palette.surfaceSoft,
+                                contentColor = palette.ink
+                            )
+                        ) {
+                            Text("Закрыть", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                isRunning = false
+                                remainingSeconds = totalSeconds
+                            },
+                            enabled = remainingSeconds < totalSeconds || isRunning,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = palette.surfaceSoft,
+                                contentColor = palette.ink
+                            )
+                        ) {
+                            Icon(Icons.Default.Replay, null, modifier = Modifier.size(18.dp))
+                        }
+                        Button(
+                            onClick = {
+                                if (isRunning) {
+                                    val leftMs = endTimeMs - System.currentTimeMillis()
+                                    remainingSeconds = ((leftMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+                                    isRunning = false
+                                } else {
+                                    endTimeMs = System.currentTimeMillis() + remainingSeconds * 1000L
+                                    isRunning = true
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ringColor, contentColor = Color.White)
+                        ) {
+                            Icon(
+                                if (isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (isRunning) "Пауза" else if (remainingSeconds < totalSeconds) "Продолжить" else "Старт",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (askExit) {
+        AlertDialog(
+            onDismissRequest = { askExit = false },
+            containerColor = palette.surface,
+            titleContentColor = palette.ink,
+            textContentColor = palette.muted,
+            title = { Text("Остановить таймер?") },
+            text = { Text("Если выйти сейчас, текущая сессия сбросится без начисления бонусных монет и XP.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askExit = false
+                    isRunning = false
+                    onDismiss()
+                }) { Text("Выйти", color = palette.danger, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askExit = false }) { Text("Остаться", color = palette.accent, fontWeight = FontWeight.Bold) }
+            }
+        )
     }
 }
 
@@ -883,6 +2208,7 @@ fun WorldScreen(
     hapticsEnabled: Boolean,
     resetVersion: Int,
     onWallpaperChange: (String) -> Unit,
+    onGalleryItemAdded: () -> Unit,
     onPersistItems: () -> Unit
 ) {
     val palette = LocalAppPalette.current
@@ -905,12 +2231,11 @@ fun WorldScreen(
         }
     }
 
-    // Подгружаем сохранённые PNG-файлы из памяти устройства
     val imageFileNames = items.filter { it.type == "image" }.map { it.value }.distinct()
     LaunchedEffect(imageFileNames, resetVersion) {
         imageFileNames.forEach { fileName ->
             if (!bitmapCache.containsKey(fileName)) {
-                val loaded = withContext(Dispatchers.IO) { loadRoomBitmap(context, fileName) }
+                val loaded = withContext(Dispatchers.IO) { loadBitmapFromDir(context, "room_items", fileName) }
                 if (loaded != null) {
                     bitmapCache[fileName] = loaded
                 }
@@ -923,9 +2248,11 @@ fun WorldScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val fileName = withContext(Dispatchers.IO) { importGalleryImage(context, uri) }
+                val fileName = withContext(Dispatchers.IO) {
+                    importBitmapToDir(context, uri, "room_items", "item", 600)
+                }
                 if (fileName != null) {
-                    val bmp = withContext(Dispatchers.IO) { loadRoomBitmap(context, fileName) }
+                    val bmp = withContext(Dispatchers.IO) { loadBitmapFromDir(context, "room_items", fileName) }
                     if (bmp != null) bitmapCache[fileName] = bmp
                     val nextZ = (items.maxOfOrNull { it.zIndex } ?: 0) + 1
                     val jitter = ((items.size % 5) - 2) * 0.04f
@@ -942,6 +2269,7 @@ fun WorldScreen(
                     )
                     items.add(newItem)
                     selectedId = newItem.id
+                    onGalleryItemAdded()
                     onPersistItems()
                     if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     Toast.makeText(context, "Вещь добавлена в комнату", Toast.LENGTH_SHORT).show()
@@ -956,14 +2284,20 @@ fun WorldScreen(
     val selectedItem = items.find { it.id == selectedId }
 
     Column(Modifier.fillMaxSize()) {
-        // Компактная шапка комнаты
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Комната: $userName", color = palette.ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "Комната: $userName",
+                    color = palette.ink,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Text("Вещей: ${items.size} · Баланс: $coins ✦", color = palette.muted, fontSize = 12.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -993,7 +2327,6 @@ fun WorldScreen(
             )
         }
 
-        // Интерактивное полотно комнаты
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -1080,10 +2413,8 @@ fun WorldScreen(
                         )
                     }
             ) {
-                // Фон комнаты: стены, окно, плинтус, пол, ковёр
                 RoomBackdropCanvas(wallpaper = wallpaper, modifier = Modifier.fillMaxSize())
 
-                // Все предметы в порядке слоёв (zIndex)
                 items.sortedBy { it.zIndex }.forEach { item ->
                     val isSelected = item.id == selectedId && !locked
                     val itemSizeDp = roomItemBaseDp(item).dp
@@ -1161,7 +2492,6 @@ fun WorldScreen(
                     }
                 }
 
-                // Небольшой бейдж при включённой блокировке
                 if (locked) {
                     Surface(
                         color = palette.surface.copy(alpha = 0.9f),
@@ -1181,7 +2511,6 @@ fun WorldScreen(
             }
         }
 
-        // Нижняя панель действий / управления выбранным предметом
         Surface(
             color = palette.surface,
             shape = RoundedCornerShape(20.dp),
@@ -1214,9 +2543,7 @@ fun WorldScreen(
                         }
                     }
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1269,7 +2596,7 @@ fun WorldScreen(
                             if (idx != -1) {
                                 val removed = items.removeAt(idx)
                                 if (removed.type == "image") {
-                                    deleteRoomImageFile(context, removed.value)
+                                    deleteFileFromDir(context, "room_items", removed.value)
                                     bitmapCache.remove(removed.value)
                                 }
                                 selectedId = null
@@ -1375,7 +2702,6 @@ private fun RoomBackdropCanvas(wallpaper: RoomWallpaper, modifier: Modifier = Mo
         val h = size.height
         val wallBottom = h * 0.60f
 
-        // Стена
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(wallpaper.wallTop, wallpaper.wallBottom),
@@ -1386,7 +2712,6 @@ private fun RoomBackdropCanvas(wallpaper: RoomWallpaper, modifier: Modifier = Mo
             size = Size(w, wallBottom)
         )
 
-        // Окно по центру стены
         val winW = w * 0.34f
         val winH = wallBottom * 0.44f
         val winLeft = (w - winW) / 2f
@@ -1407,7 +2732,6 @@ private fun RoomBackdropCanvas(wallpaper: RoomWallpaper, modifier: Modifier = Mo
         )
 
         if (wallpaper.isNight) {
-            // Луна и звёзды
             drawCircle(
                 color = Color(0xFFFFF0B8),
                 radius = winW * 0.12f,
@@ -1426,10 +2750,9 @@ private fun RoomBackdropCanvas(wallpaper: RoomWallpaper, modifier: Modifier = Mo
                 Offset(winLeft + winW * 0.56f, winTop + winH * 0.40f)
             )
             stars.forEach { pt ->
-                drawCircle(color = Color(0xFFFFFFFF).copy(alpha = 0.85f), radius = 2.dp.toPx(), center = pt)
+                drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 2.dp.toPx(), center = pt)
             }
         } else {
-            // Мягкое облако
             drawCircle(
                 color = Color.White.copy(alpha = 0.88f),
                 radius = winW * 0.13f,
@@ -1447,7 +2770,6 @@ private fun RoomBackdropCanvas(wallpaper: RoomWallpaper, modifier: Modifier = Mo
             )
         }
 
-        // Переплёт окна
         val barThickness = 4.dp.toPx()
         drawRect(
             color = wallpaper.windowFrame,
@@ -1459,7 +2781,6 @@ private fun RoomBackdropCanvas(wallpaper: RoomWallpaper, modifier: Modifier = Mo
             topLeft = Offset(winLeft, winTop + winH * 0.52f - barThickness / 2f),
             size = Size(winW, barThickness)
         )
-        // Подоконник
         drawRoundRect(
             color = wallpaper.windowFrame,
             topLeft = Offset(winLeft - framePad * 1.6f, winTop + winH + framePad * 0.4f),
@@ -1467,7 +2788,6 @@ private fun RoomBackdropCanvas(wallpaper: RoomWallpaper, modifier: Modifier = Mo
             cornerRadius = CornerRadius(4.dp.toPx())
         )
 
-        // Плинтус
         val baseH = 12.dp.toPx()
         drawRect(
             color = wallpaper.baseboard,
@@ -1475,7 +2795,6 @@ private fun RoomBackdropCanvas(wallpaper: RoomWallpaper, modifier: Modifier = Mo
             size = Size(w, baseH)
         )
 
-        // Пол
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(wallpaper.floorTop, wallpaper.floorBottom),
@@ -1486,14 +2805,12 @@ private fun RoomBackdropCanvas(wallpaper: RoomWallpaper, modifier: Modifier = Mo
             size = Size(w, h - wallBottom)
         )
 
-        // Лёгкие линии досок на полу
         val lineColor = Color.Black.copy(alpha = if (wallpaper.isNight) 0.18f else 0.08f)
         listOf(0.18f, 0.38f, 0.62f, 0.84f).forEach { frac ->
             val y = wallBottom + (h - wallBottom) * frac
             drawLine(lineColor, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
         }
 
-        // Уютный ковёр
         val rugW = w * 0.68f
         val rugH = (h - wallBottom) * 0.44f
         val rugLeft = (w - rugW) / 2f
@@ -1646,18 +2963,14 @@ private fun WallpaperDialog(
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            Modifier.size(width = 48.dp, height = 34.dp).clip(RoundedCornerShape(8.dp))
-                        ) {
+                        Row(Modifier.size(width = 48.dp, height = 34.dp).clip(RoundedCornerShape(8.dp))) {
                             Box(Modifier.weight(1f).fillMaxHeight().background(wp.wallTop))
                             Box(Modifier.weight(1f).fillMaxHeight().background(wp.floorTop))
                             Box(Modifier.weight(0.6f).fillMaxHeight().background(wp.rugOuter))
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(wp.name, color = palette.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        if (active) {
-                            Icon(Icons.Default.Check, null, tint = palette.accent)
-                        }
+                        if (active) Icon(Icons.Default.Check, null, tint = palette.accent)
                     }
                 }
             }
@@ -1668,89 +2981,453 @@ private fun WallpaperDialog(
 // ---------------- Прогресс ----------------
 
 @Composable
-fun ProgressScreen(tasks: List<Quest>, coins: Int) {
+fun ProgressScreen(
+    tasks: List<TaskItem>,
+    selectedDate: LocalDate,
+    coins: Int,
+    levelInfo: LevelInfo,
+    streak: Int,
+    totalCompleted: Int,
+    focusSessions: Int,
+    badges: List<BadgeItem>
+) {
     val palette = LocalAppPalette.current
+    val dayStr = selectedDate.toString()
+    val dayTasks = tasks.filter { isTaskVisibleOnDate(it, selectedDate) }
+    val doneToday = dayTasks.count { dayStr in it.completedDates }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Header("Прогресс", "Маленькие шаги складываются в результат")
         Panel {
-            Text("✦ $coins", color = palette.accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Текущий баланс монет", color = palette.muted)
-        }
-        Panel {
-            Text("Сегодня", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            val done = tasks.count { it.done }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                Column {
+                    Text("Уровень ${levelInfo.level}", color = palette.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("${levelInfo.xpInLevel} / ${levelInfo.xpForNext} XP до следующего уровня", color = palette.muted, fontSize = 12.sp)
+                }
+                Text("✦ $coins", color = palette.accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
             LinearProgressIndicator(
-                progress = { if (tasks.isEmpty()) 0f else done.toFloat() / tasks.size },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                progress = { levelInfo.progress },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(8.dp).clip(RoundedCornerShape(4.dp)),
                 color = palette.accent,
                 trackColor = palette.surfaceSoft
             )
-            Text("Выполнено $done из ${tasks.size} задач", color = palette.muted)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniStatCard("Серия", "$streak дн.", palette.accent, Modifier.weight(1f))
+            MiniStatCard("Закрыто", "$totalCompleted", palette.green, Modifier.weight(1f))
+            MiniStatCard("Фокус", "$focusSessions", Color(0xFFD9943A), Modifier.weight(1f))
         }
         Panel {
-            Text("Достижения", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            val firstDone = tasks.any { it.done }
+            Text("Выбранный день", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            LinearProgressIndicator(
+                progress = { if (dayTasks.isEmpty()) 0f else doneToday.toFloat() / dayTasks.size },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).height(7.dp).clip(RoundedCornerShape(4.dp)),
+                color = palette.green,
+                trackColor = palette.surfaceSoft
+            )
             Text(
-                if (firstDone) "🏅 Первые шаги — получено!"
-                else "🏅 Первые шаги — появится после выполнения первой задачи",
-                color = if (firstDone) palette.green else palette.muted,
+                if (dayTasks.isEmpty()) "На этот день задач нет" else "Выполнено $doneToday из ${dayTasks.size} задач",
+                color = palette.muted,
                 fontSize = 13.sp
             )
+        }
+        Panel {
+            Text(
+                "Достижения (${badges.count { it.unlocked }}/${badges.size})",
+                color = palette.ink,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            badges.forEach { badge ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (badge.unlocked) palette.surfaceSoft else palette.bg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            badge.emoji,
+                            fontSize = 20.sp,
+                            modifier = Modifier.graphicsLayer { alpha = if (badge.unlocked) 1f else 0.35f }
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            badge.title,
+                            color = if (badge.unlocked) palette.ink else palette.muted,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+                        Text(badge.description, color = palette.muted, fontSize = 12.sp)
+                    }
+                    if (badge.unlocked) {
+                        Icon(Icons.Default.CheckCircle, null, tint = palette.green, modifier = Modifier.size(18.dp))
+                    }
+                }
+                HorizontalDivider(color = palette.divider)
+            }
         }
         Spacer(Modifier.height(10.dp))
     }
 }
 
-// ---------------- Профиль ----------------
+@Composable
+private fun MiniStatCard(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+    val palette = LocalAppPalette.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(palette.surface)
+            .padding(vertical = 12.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, color = valueColor, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = palette.muted, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+// ---------------- Профиль: обложка, аватар, рамки, био, XP, витрина ----------------
 
 @Composable
 fun ProfileScreen(
     userName: String,
+    userHandle: String,
+    userBio: String,
+    userStatus: String,
+    userTitleId: String,
+    avatarFile: String?,
+    avatarShape: String,
+    avatarFrame: String,
+    bannerFile: String?,
+    bannerPreset: String,
     coins: Int,
+    levelInfo: LevelInfo,
+    streak: Int,
+    totalCompleted: Int,
+    roomItemsCount: Int,
+    focusSessions: Int,
+    badges: List<BadgeItem>,
+    pinnedBadges: List<String>,
     themeMode: String,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onUpdateInfo: (name: String, handle: String, bio: String, status: String, titleId: String) -> Unit,
+    onStatusChange: (String) -> Unit,
+    onAvatarFileChange: (String?) -> Unit,
+    onAvatarStyleChange: (shape: String, frame: String) -> Unit,
+    onBannerFileChange: (String?) -> Unit,
+    onBannerPresetChange: (String) -> Unit,
+    onUpdatePinnedBadges: (List<String>) -> Unit
 ) {
     val palette = LocalAppPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var avatarBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var bannerBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(avatarFile) {
+        avatarBitmap = if (avatarFile != null) {
+            withContext(Dispatchers.IO) { loadBitmapFromDir(context, "profile", avatarFile) }
+        } else null
+    }
+    LaunchedEffect(bannerFile) {
+        bannerBitmap = if (bannerFile != null) {
+            withContext(Dispatchers.IO) { loadBitmapFromDir(context, "profile", bannerFile) }
+        } else null
+    }
+
+    var showBannerDialog by remember { mutableStateOf(false) }
+    var showAvatarDialog by remember { mutableStateOf(false) }
+    var showEditInfoDialog by remember { mutableStateOf(false) }
+    var showBadgesDialog by remember { mutableStateOf(false) }
+    var showStatusDialog by remember { mutableStateOf(false) }
+
+    val avatarPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val file = withContext(Dispatchers.IO) {
+                    importBitmapToDir(context, uri, "profile", "avatar", 512)
+                }
+                if (file != null) {
+                    onAvatarFileChange(file)
+                    Toast.makeText(context, "Аватарка обновлена", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Не удалось загрузить фото", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val bannerPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val file = withContext(Dispatchers.IO) {
+                    importBitmapToDir(context, uri, "profile", "banner", 1080)
+                }
+                if (file != null) {
+                    onBannerFileChange(file)
+                    Toast.makeText(context, "Обложка обновлена", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Не удалось загрузить фото", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val currentStatus = StatusOptions.find { it.id == userStatus } ?: StatusOptions.first()
+    val currentTitle = TitleOptions.find { it.id == userTitleId } ?: TitleOptions.first()
+    val preset = BannerPresets.find { it.id == bannerPreset } ?: BannerPresets.first()
+
+    val pinnedBadgeObjects = pinnedBadges.mapNotNull { id -> badges.find { it.id == id && it.unlocked } }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // Верхняя панель
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text("Профиль", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = palette.ink)
-                Text("Аккаунт и подключения", color = palette.muted, fontSize = 13.sp)
-            }
-            IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Default.Settings, contentDescription = "Настройки", tint = palette.accent)
+            Text("Профиль", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = palette.ink)
+            Row {
+                IconButton(onClick = { showEditInfoDialog = true }) {
+                    Icon(Icons.Default.Edit, contentDescription = "Редактировать профиль", tint = palette.accent)
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Default.Settings, contentDescription = "Настройки", tint = palette.accent)
+                }
             }
         }
-        Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+
+        // Карточка визитки с обложкой и перекрывающей аватаркой
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(216.dp)
+        ) {
+            // Обложка (баннер)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(164.dp)
+                    .align(Alignment.TopCenter)
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable { showBannerDialog = true }
+            ) {
+                if (bannerBitmap != null) {
+                    Image(
+                        bitmap = bannerBitmap!!,
+                        contentDescription = "Обложка профиля",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    BannerPresetCanvas(preset = preset, modifier = Modifier.fillMaxSize())
+                }
+                // Лёгкое затемнение снизу для глубины и контраста
                 Box(
-                    Modifier.size(54.dp).clip(CircleShape).background(palette.surfaceSoft),
-                    contentAlignment = Alignment.Center
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.42f))
+                            )
+                        )
+                )
+                // Кнопка смены обложки
+                Surface(
+                    onClick = { showBannerDialog = true },
+                    color = Color.Black.copy(alpha = 0.36f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
                 ) {
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Image, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Обложка", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+
+            // Аватарка с формой и рамкой
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp)
+                    .clickable { showAvatarDialog = true }
+            ) {
+                ProfileAvatarView(
+                    bitmap = avatarBitmap,
+                    initial = userName.take(1).uppercase(),
+                    shapeId = avatarShape,
+                    frameId = avatarFrame,
+                    size = 98.dp
+                )
+                Surface(
+                    color = palette.accent,
+                    shape = CircleShape,
+                    border = BorderStroke(2.dp, palette.bg),
+                    modifier = Modifier.size(26.dp).align(Alignment.BottomEnd).offset(x = (-2).dp, y = (-2).dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Edit, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    }
+                }
+            }
+
+            // Бейдж статуса справа под обложкой
+            Surface(
+                onClick = { showStatusDialog = true },
+                color = palette.surface,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, palette.divider),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 2.dp, bottom = 8.dp)
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(currentStatus.emoji, fontSize = 13.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(currentStatus.label, color = palette.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // Имя, @ник, титул, био и XP-бар
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(userName, color = palette.ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Surface(color = palette.surfaceSoft, shape = RoundedCornerShape(10.dp)) {
                     Text(
-                        userName.take(1).uppercase(),
+                        currentTitle.label,
                         color = palette.accent,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text(userName, color = palette.ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("Уровень 1 · Баланс $coins ✦", color = palette.muted, fontSize = 13.sp)
+            }
+            Text("@$userHandle", color = palette.muted, fontSize = 13.sp)
+            if (userBio.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(userBio, color = palette.ink, fontSize = 13.sp, lineHeight = 18.sp)
+            }
+        }
+
+        // Реальная шкала уровня (XP)
+        Panel {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Уровень ${levelInfo.level}", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(
+                    "${levelInfo.xpInLevel} / ${levelInfo.xpForNext} XP · $coins ✦",
+                    color = palette.accent,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp
+                )
+            }
+            LinearProgressIndicator(
+                progress = { levelInfo.progress },
+                modifier = Modifier.fillMaxWidth().padding(top = 9.dp).height(8.dp).clip(RoundedCornerShape(4.dp)),
+                color = palette.accent,
+                trackColor = palette.surfaceSoft
+            )
+        }
+
+        // Мини-сводка в 3 плитках
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MiniStatCard("Серия", "$streak дн.", palette.accent, Modifier.weight(1f))
+            MiniStatCard("Задач", "$totalCompleted", palette.green, Modifier.weight(1f))
+            MiniStatCard("Вещей", "$roomItemsCount", Color(0xFFD9943A), Modifier.weight(1f))
+        }
+
+        // Витрина значков (4 слота)
+        Panel {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Витрина значков", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                TextButton(
+                    onClick = { showBadgesDialog = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text("Настроить", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (slot in 0 until 4) {
+                    val badge = pinnedBadgeObjects.getOrNull(slot)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (badge != null) palette.surfaceSoft else palette.bg)
+                            .border(
+                                width = 1.dp,
+                                color = if (badge != null) palette.accent.copy(alpha = 0.3f) else palette.divider,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { showBadgesDialog = true }
+                            .padding(vertical = 10.dp, horizontal = 4.dp)
+                    ) {
+                        if (badge != null) {
+                            Text(badge.emoji, fontSize = 24.sp)
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                badge.title.split(" ").first(),
+                                color = palette.ink,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Icon(Icons.Default.Add, null, tint = palette.muted, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.height(4.dp))
+                            Text("Слот", color = palette.muted, fontSize = 10.sp)
+                        }
+                    }
                 }
             }
         }
+
+        // Быстрый вход в настройки
         Panel {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clickable { onOpenSettings() }
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -1762,27 +3439,658 @@ fun ProfileScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Настройки приложения", color = palette.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Text("Тема: ${themeLabel(themeMode)} · имя · комната · сброс", color = palette.muted, fontSize = 12.sp)
+                    Text("Тема: ${themeLabel(themeMode)} · комната · сброс", color = palette.muted, fontSize = 12.sp)
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = palette.muted)
             }
         }
+
+        // Подключения (заглушки)
         Panel {
-            Text("Подключения", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("Подключения", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Spacer(Modifier.height(4.dp))
             SettingRow("Дневник.ру", "Не подключён")
             SettingRow("УМСКУЛ", "Не подключён")
             SettingRow("Локальный ИИ на ноутбуке", "Не подключён")
         }
-        Panel {
-            Text("О приложении", color = palette.ink, fontWeight = FontWeight.Bold)
-            Text(
-                "LifeQuest 0.2 · все задачи, монеты, настройки темы и предметы комнаты сохраняются локально на устройстве.",
-                color = palette.muted,
-                fontSize = 13.sp
+        Spacer(Modifier.height(12.dp))
+    }
+
+    if (showBannerDialog) {
+        BannerDialog(
+            currentPreset = bannerPreset,
+            hasCustomImage = bannerBitmap != null,
+            onDismiss = { showBannerDialog = false },
+            onPickGallery = {
+                showBannerDialog = false
+                bannerPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onSelectPreset = { presetId ->
+                onBannerPresetChange(presetId)
+                showBannerDialog = false
+            }
+        )
+    }
+
+    if (showAvatarDialog) {
+        AvatarStyleDialog(
+            bitmap = avatarBitmap,
+            initial = userName.take(1).uppercase(),
+            currentShape = avatarShape,
+            currentFrame = avatarFrame,
+            onDismiss = { showAvatarDialog = false },
+            onPickGallery = {
+                avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onRemovePhoto = { onAvatarFileChange(null) },
+            onSaveStyle = { shape, frame ->
+                onAvatarStyleChange(shape, frame)
+                showAvatarDialog = false
+            }
+        )
+    }
+
+    if (showEditInfoDialog) {
+        EditProfileInfoDialog(
+            initialName = userName,
+            initialHandle = userHandle,
+            initialBio = userBio,
+            initialStatus = userStatus,
+            initialTitleId = userTitleId,
+            roomItemsCount = roomItemsCount,
+            streak = streak,
+            focusSessions = focusSessions,
+            onDismiss = { showEditInfoDialog = false },
+            onSave = { name, handle, bio, status, title ->
+                onUpdateInfo(name, handle, bio, status, title)
+                showEditInfoDialog = false
+            }
+        )
+    }
+
+    if (showBadgesDialog) {
+        BadgesShowcaseDialog(
+            badges = badges,
+            initialPinned = pinnedBadges,
+            onDismiss = { showBadgesDialog = false },
+            onSave = { newIds ->
+                onUpdatePinnedBadges(newIds)
+                showBadgesDialog = false
+            }
+        )
+    }
+
+    if (showStatusDialog) {
+        Dialog(onDismissRequest = { showStatusDialog = false }) {
+            Surface(color = palette.surface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Выбери статус", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    StatusOptions.forEach { st ->
+                        val active = st.id == userStatus
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (active) palette.surfaceSoft else palette.bg)
+                                .clickable {
+                                    onStatusChange(st.id)
+                                    showStatusDialog = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(st.emoji, fontSize = 18.sp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(st.label, color = palette.ink, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            if (active) Icon(Icons.Default.Check, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BannerPresetCanvas(preset: BannerPreset, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(preset.start, preset.end),
+                start = Offset.Zero,
+                end = Offset(w, h)
+            )
+        )
+        if (preset.isNight) {
+            drawCircle(
+                color = Color(0xFFFFF2B8),
+                radius = h * 0.14f,
+                center = Offset(w * 0.78f, h * 0.30f)
+            )
+            drawCircle(
+                color = preset.start,
+                radius = h * 0.12f,
+                center = Offset(w * 0.74f, h * 0.26f)
+            )
+            listOf(
+                Offset(0.14f, 0.24f),
+                Offset(0.28f, 0.42f),
+                Offset(0.45f, 0.20f),
+                Offset(0.60f, 0.50f),
+                Offset(0.88f, 0.58f),
+                Offset(0.36f, 0.68f)
+            ).forEach { pt ->
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.85f),
+                    radius = 2.2.dp.toPx(),
+                    center = Offset(w * pt.x, h * pt.y)
+                )
+            }
+        } else if (preset.hasClouds) {
+            drawCircle(Color.White.copy(alpha = 0.22f), h * 0.24f, Offset(w * 0.72f, h * 0.34f))
+            drawCircle(Color.White.copy(alpha = 0.22f), h * 0.18f, Offset(w * 0.82f, h * 0.40f))
+            drawCircle(Color.White.copy(alpha = 0.18f), h * 0.20f, Offset(w * 0.22f, h * 0.28f))
+        }
+    }
+}
+
+@Composable
+private fun ProfileAvatarView(
+    bitmap: ImageBitmap?,
+    initial: String,
+    shapeId: String,
+    frameId: String,
+    size: Dp
+) {
+    val palette = LocalAppPalette.current
+    val shape = avatarShapeForId(shapeId)
+    val innerSize = size - 12.dp
+
+    val borderBrush: Brush = when (frameId) {
+        "solid" -> SolidColor(palette.accent)
+        "neon" -> Brush.sweepGradient(listOf(Color(0xFFFF6EC7), Color(0xFF9E84F5), Color(0xFF4AE3E8), Color(0xFFFF6EC7)))
+        "stars" -> Brush.linearGradient(listOf(Color(0xFFFFD56B), Color(0xFF9E84F5), Color(0xFFFFD56B)))
+        "petals" -> Brush.linearGradient(listOf(Color(0xFFFFA8CE), Color(0xFFE7DEFF), Color(0xFFFF90BC)))
+        else -> SolidColor(palette.surface)
+    }
+    val borderWidth = if (frameId == "none") 3.dp else 4.dp
+
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        // Неоновое свечение сзади
+        if (frameId == "neon") {
+            Box(
+                Modifier
+                    .size(innerSize + 6.dp)
+                    .border(6.dp, Color(0xFF9E84F5).copy(alpha = 0.32f), shape)
             )
         }
-        Spacer(Modifier.height(10.dp))
+
+        // Основа аватарки
+        Box(
+            Modifier
+                .size(innerSize)
+                .clip(shape)
+                .background(Brush.linearGradient(listOf(palette.accent, palette.surfaceSoft)))
+                .border(borderWidth, borderBrush, shape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "Аватарка",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text(
+                    initial,
+                    color = Color.White,
+                    fontSize = (innerSize.value * 0.40f).sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        // Декоративные звёздочки или лепестки для соответствующих рамок
+        if (frameId == "stars") {
+            Canvas(Modifier.fillMaxSize()) {
+                drawSparkle(Offset(size.toPx() * 0.14f, size.toPx() * 0.16f), 6.dp.toPx(), Color(0xFFFFD56B))
+                drawSparkle(Offset(size.toPx() * 0.87f, size.toPx() * 0.18f), 5.dp.toPx(), Color(0xFFFFF0A8))
+                drawSparkle(Offset(size.toPx() * 0.16f, size.toPx() * 0.84f), 4.5.dp.toPx(), Color(0xFFB5A0FF))
+                drawSparkle(Offset(size.toPx() * 0.86f, size.toPx() * 0.82f), 5.5.dp.toPx(), Color(0xFFFFD56B))
+            }
+        } else if (frameId == "petals") {
+            Canvas(Modifier.fillMaxSize()) {
+                drawPetalDot(Offset(size.toPx() * 0.14f, size.toPx() * 0.22f), 5.5.dp.toPx(), Color(0xFFFFB2D1))
+                drawPetalDot(Offset(size.toPx() * 0.86f, size.toPx() * 0.18f), 5.dp.toPx(), Color(0xFFFFCEE2))
+                drawPetalDot(Offset(size.toPx() * 0.88f, size.toPx() * 0.78f), 5.5.dp.toPx(), Color(0xFFFFA0C6))
+                drawPetalDot(Offset(size.toPx() * 0.14f, size.toPx() * 0.80f), 4.5.dp.toPx(), Color(0xFFE7DEFF))
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawSparkle(center: Offset, r: Float, color: Color) {
+    val inner = r * 0.30f
+    val path = Path().apply {
+        moveTo(center.x, center.y - r)
+        lineTo(center.x + inner, center.y - inner)
+        lineTo(center.x + r, center.y)
+        lineTo(center.x + inner, center.y + inner)
+        lineTo(center.x, center.y + r)
+        lineTo(center.x - inner, center.y + inner)
+        lineTo(center.x - r, center.y)
+        lineTo(center.x - inner, center.y - inner)
+        close()
+    }
+    drawPath(path, color = color)
+}
+
+private fun DrawScope.drawPetalDot(center: Offset, r: Float, color: Color) {
+    drawCircle(color = color, radius = r * 0.45f, center = Offset(center.x - r * 0.42f, center.y))
+    drawCircle(color = color, radius = r * 0.45f, center = Offset(center.x + r * 0.42f, center.y))
+    drawCircle(color = color, radius = r * 0.45f, center = Offset(center.x, center.y - r * 0.42f))
+    drawCircle(color = color, radius = r * 0.45f, center = Offset(center.x, center.y + r * 0.42f))
+    drawCircle(color = Color(0xFFFFF3B0), radius = r * 0.28f, center = center)
+}
+
+@Composable
+private fun BannerDialog(
+    currentPreset: String,
+    hasCustomImage: Boolean,
+    onDismiss: () -> Unit,
+    onPickGallery: () -> Unit,
+    onSelectPreset: (String) -> Unit
+) {
+    val palette = LocalAppPalette.current
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(color = palette.surface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Обложка профиля", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = onPickGallery,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White)
+                ) {
+                    Icon(Icons.Default.AddPhotoAlternate, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Загрузить фото из галереи", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Готовые фоны", color = palette.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.height(210.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(BannerPresets) { preset ->
+                        val active = !hasCustomImage && preset.id == currentPreset
+                        Box(
+                            Modifier
+                                .height(62.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(
+                                    width = if (active) 2.5.dp else 0.dp,
+                                    color = if (active) palette.accent else Color.Transparent,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onSelectPreset(preset.id) }
+                        ) {
+                            BannerPresetCanvas(preset = preset, modifier = Modifier.fillMaxSize())
+                            Box(
+                                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(preset.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvatarStyleDialog(
+    bitmap: ImageBitmap?,
+    initial: String,
+    currentShape: String,
+    currentFrame: String,
+    onDismiss: () -> Unit,
+    onPickGallery: () -> Unit,
+    onRemovePhoto: () -> Unit,
+    onSaveStyle: (shape: String, frame: String) -> Unit
+) {
+    val palette = LocalAppPalette.current
+    var shape by remember { mutableStateOf(currentShape) }
+    var frame by remember { mutableStateOf(currentFrame) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(color = palette.surface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Аватарка и рамка", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+
+                ProfileAvatarView(bitmap = bitmap, initial = initial, shapeId = shape, frameId = frame, size = 112.dp)
+
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = onPickGallery,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = palette.surfaceSoft,
+                            contentColor = palette.accent
+                        )
+                    ) {
+                        Icon(Icons.Default.PhotoCamera, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Из галереи", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (bitmap != null) {
+                        TextButton(onClick = onRemovePhoto) {
+                            Text("Убрать фото", color = palette.danger, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Text("Форма", color = palette.muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Start))
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AvatarShapes.forEach { s ->
+                        val active = shape == s.id
+                        Surface(
+                            onClick = { shape = s.id },
+                            color = if (active) palette.accent else palette.bg,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                s.label,
+                                color = if (active) Color.White else palette.ink,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Text("Рамка", color = palette.muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Start))
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AvatarFrames.forEach { f ->
+                        val active = frame == f.id
+                        Surface(
+                            onClick = { frame = f.id },
+                            color = if (active) palette.accent else palette.bg,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                f.label,
+                                color = if (active) Color.White else palette.ink,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                        Text("Отмена", color = palette.muted)
+                    }
+                    Button(
+                        onClick = { onSaveStyle(shape, frame) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White)
+                    ) {
+                        Text("Сохранить", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditProfileInfoDialog(
+    initialName: String,
+    initialHandle: String,
+    initialBio: String,
+    initialStatus: String,
+    initialTitleId: String,
+    roomItemsCount: Int,
+    streak: Int,
+    focusSessions: Int,
+    onDismiss: () -> Unit,
+    onSave: (name: String, handle: String, bio: String, status: String, titleId: String) -> Unit
+) {
+    val palette = LocalAppPalette.current
+    var name by remember { mutableStateOf(initialName) }
+    var handle by remember { mutableStateOf(initialHandle) }
+    var bio by remember { mutableStateOf(initialBio) }
+    var status by remember { mutableStateOf(initialStatus) }
+    var titleId by remember { mutableStateOf(initialTitleId) }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            color = palette.surface,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp)
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp)) {
+                Text("Редактировать профиль", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 24) name = it },
+                    label = { Text("Имя") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.divider,
+                        focusedTextColor = palette.ink,
+                        unfocusedTextColor = palette.ink,
+                        cursorColor = palette.accent
+                    )
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = handle,
+                    onValueChange = { if (it.length <= 20) handle = it.filter { ch -> ch != ' ' && ch != '@' } },
+                    label = { Text("Ник (@...)") },
+                    prefix = { Text("@", color = palette.muted) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.divider,
+                        focusedTextColor = palette.ink,
+                        unfocusedTextColor = palette.ink,
+                        cursorColor = palette.accent
+                    )
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = bio,
+                    onValueChange = { if (it.length <= 120) bio = it },
+                    label = { Text("О себе / девиз") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.divider,
+                        focusedTextColor = palette.ink,
+                        unfocusedTextColor = palette.ink,
+                        cursorColor = palette.accent
+                    )
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Text("Статус", color = palette.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StatusOptions.forEach { st ->
+                        val active = st.id == status
+                        Surface(
+                            onClick = { status = st.id },
+                            color = if (active) palette.accent else palette.bg,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                "${st.emoji} ${st.label}",
+                                color = if (active) Color.White else palette.ink,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Text("Титул", color = palette.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                TitleOptions.forEach { t ->
+                    val unlocked = isTitleUnlocked(t.id, roomItemsCount, streak, focusSessions)
+                    val active = titleId == t.id
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) palette.surfaceSoft else palette.bg)
+                            .clickable(enabled = unlocked) { titleId = t.id }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                t.label,
+                                color = if (unlocked) palette.ink else palette.muted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(t.condition, color = palette.muted, fontSize = 10.sp)
+                        }
+                        if (active) {
+                            Icon(Icons.Default.Check, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                        } else if (!unlocked) {
+                            Icon(Icons.Default.Lock, null, tint = palette.muted, modifier = Modifier.size(15.dp))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                        Text("Отмена", color = palette.muted)
+                    }
+                    Button(
+                        onClick = { onSave(name, handle, bio, status, titleId) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White)
+                    ) {
+                        Text("Сохранить", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BadgesShowcaseDialog(
+    badges: List<BadgeItem>,
+    initialPinned: List<String>,
+    onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val selected = remember { mutableStateListOf<String>().apply { addAll(initialPinned) } }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(color = palette.surface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Витрина значков (${selected.size}/4)", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Выбери до 4 полученных достижений", color = palette.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    badges.forEach { badge ->
+                        val pinned = badge.id in selected
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (pinned) palette.surfaceSoft else palette.bg)
+                                .clickable(enabled = badge.unlocked) {
+                                    if (pinned) selected.remove(badge.id)
+                                    else if (selected.size < 4) selected.add(badge.id)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                badge.emoji,
+                                fontSize = 22.sp,
+                                modifier = Modifier.graphicsLayer { alpha = if (badge.unlocked) 1f else 0.35f }
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    badge.title,
+                                    color = if (badge.unlocked) palette.ink else palette.muted,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
+                                Text(badge.description, color = palette.muted, fontSize = 11.sp)
+                            }
+                            if (!badge.unlocked) {
+                                Icon(Icons.Default.Lock, null, tint = palette.muted, modifier = Modifier.size(16.dp))
+                            } else if (pinned) {
+                                Icon(Icons.Default.CheckCircle, null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                        Text("Отмена", color = palette.muted)
+                    }
+                    Button(
+                        onClick = { onSave(selected.toList()) },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White)
+                    ) {
+                        Text("Сохранить", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1810,7 +4118,6 @@ fun SettingsScreen(
     var showResetProgressDialog by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // Шапка с кнопкой «Назад»
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1821,7 +4128,6 @@ fun SettingsScreen(
             Text("Настройки", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = palette.ink)
         }
 
-        // Оформление
         Panel {
             Text("Оформление", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Spacer(Modifier.height(10.dp))
@@ -1888,7 +4194,6 @@ fun SettingsScreen(
             }
         }
 
-        // Профиль
         Panel {
             Text("Профиль", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Spacer(Modifier.height(6.dp))
@@ -1904,7 +4209,6 @@ fun SettingsScreen(
             }
         }
 
-        // Поведение
         Panel {
             Text("Интерфейс", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Spacer(Modifier.height(6.dp))
@@ -1917,13 +4221,12 @@ fun SettingsScreen(
             HorizontalDivider(color = palette.divider)
             SwitchSettingRow(
                 title = "Виброотклик",
-                subtitle = "Лёгкая вибрация при отметке задач и действиях в комнате",
+                subtitle = "Лёгкая вибрация при отметке задач, таймере и действиях в комнате",
                 checked = hapticsEnabled,
                 onCheckedChange = onHapticsChange
             )
         }
 
-        // Управление данными
         Panel {
             Text("Данные", color = palette.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
             Spacer(Modifier.height(6.dp))
@@ -1935,7 +4238,7 @@ fun SettingsScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Сбросить комнату", color = palette.danger, fontWeight = FontWeight.Medium)
-                    Text("Удалит загруженные из галереи вещи и вернёт стартовую мебель", color = palette.muted, fontSize = 12.sp)
+                    Text("Удалит вещи из галереи и вернёт стартовую мебель (профиль не тронет)", color = palette.muted, fontSize = 12.sp)
                 }
             }
             HorizontalDivider(color = palette.divider)
@@ -1946,22 +4249,21 @@ fun SettingsScreen(
                 Icon(Icons.Default.Delete, null, tint = palette.danger, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Сбросить задачи и монеты", color = palette.danger, fontWeight = FontWeight.Medium)
-                    Text("Вернёт 120 монет и снимет все отметки выполнения", color = palette.muted, fontSize = 12.sp)
+                    Text("Сбросить прогресс", color = palette.danger, fontWeight = FontWeight.Medium)
+                    Text("Вернёт 120 монет, 0 XP, снимет отметки и обнулит серию", color = palette.muted, fontSize = 12.sp)
                 }
             }
         }
 
-        // О версии
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Info, null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("LifeQuest 0.2", color = palette.ink, fontWeight = FontWeight.Bold)
+                Text("LifeQuest 0.3", color = palette.ink, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                "Данные приложения хранятся только на этом телефоне.",
+                "Все задачи, опыт, фото профиля, настройки и предметы комнаты хранятся локально на телефоне.",
                 color = palette.muted,
                 fontSize = 12.sp
             )
@@ -2010,7 +4312,7 @@ fun SettingsScreen(
             titleContentColor = palette.ink,
             textContentColor = palette.muted,
             title = { Text("Сбросить комнату?") },
-            text = { Text("Все импортированные из галереи картинки и текущая расстановка будут удалены. Вернётся стартовая мебель.") },
+            text = { Text("Все импортированные из галереи вещи и текущая расстановка будут удалены. Аватарка и обложка профиля останутся.") },
             confirmButton = {
                 TextButton(onClick = {
                     onResetRoom()
@@ -2030,7 +4332,7 @@ fun SettingsScreen(
             titleContentColor = palette.ink,
             textContentColor = palette.muted,
             title = { Text("Сбросить прогресс?") },
-            text = { Text("Баланс станет 120 монет, а все отметки с задач на сегодня будут сняты.") },
+            text = { Text("Баланс станет 120 монет, опыт, фокус-сессии, серия и отметки на всех задачах обнулятся. Сами задачи останутся.") },
             confirmButton = {
                 TextButton(onClick = {
                     onResetProgress()
