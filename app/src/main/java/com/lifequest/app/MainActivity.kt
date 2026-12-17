@@ -1,5 +1,6 @@
 package com.lifequest.app
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import java.time.LocalDate
@@ -38,11 +40,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-data class Quest(val title: String, val detail: String, val reward: Int, var done: Boolean = false)
+data class Quest(val title: String, val detail: String, val reward: Int, val done: Boolean = false)
 
 @Composable
 fun LifeQuestApp() {
-    val prefs = remember { this.getSharedPreferences("lifequest_data", MODE_PRIVATE) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("lifequest_data", Context.MODE_PRIVATE) }
     var tab by remember { mutableIntStateOf(0) }
     var coins by remember { mutableIntStateOf(prefs.getInt("coins", 120)) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
@@ -78,11 +81,16 @@ fun LifeQuestApp() {
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 0 -> HomeScreen(selectedDate, { selectedDate = it }, tasks, coins) { q ->
-                    if (!q.done) { q.done = true; coins += q.reward }
-                    else { q.done = false; coins = (coins - q.reward).coerceAtLeast(0) }
-                    prefs.edit().putInt("coins", coins)
-                        .putStringSet("completed_tasks", tasks.mapIndexedNotNull { i, task -> if (task.done) i.toString() else null }.toSet())
-                        .apply()
+                    val idx = tasks.indexOf(q)
+                    if (idx != -1) {
+                        val updated = q.copy(done = !q.done)
+                        tasks[idx] = updated
+                        coins = if (updated.done) coins + q.reward else (coins - q.reward).coerceAtLeast(0)
+                        prefs.edit()
+                            .putInt("coins", coins)
+                            .putStringSet("completed_tasks", tasks.mapIndexedNotNull { i, task -> if (task.done) i.toString() else null }.toSet())
+                            .apply()
+                    }
                 }
                 1 -> ChatScreen()
                 2 -> WorldScreen(coins)
@@ -254,7 +262,7 @@ fun ProfileScreen() {
             SettingRow("Локальный ИИ на ноутбуке", "Не подключён")
         }
         Panel {
-            Text("О приложении", color = Ink, fontWeight = FontWeight.Bold)
+            Text("О приложении", fontWeight = FontWeight.Bold)
             Text("LifeQuest 0.1 · ранний прототип. Отметки задач и баланс монет сохраняются на устройстве.", color = Muted, fontSize = 13.sp)
         }
     }
