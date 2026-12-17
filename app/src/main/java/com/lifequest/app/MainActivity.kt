@@ -85,7 +85,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 
-// ---------------- Цвета и темы ---------------
+// ---------------- Цвета и темы ----------------
 
 data class AppPalette(
     val bg: Color,
