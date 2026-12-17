@@ -88,16 +88,17 @@ data class RoomItem(
 data class RoomMeta(val id: String, val name: String, val emoji: String, val defaultWallpaper: String)
 
 internal val RoomList = listOf(
-    RoomMeta("bedroom", "Спальня", "🛏️", "lavender"),
-    RoomMeta("workshop", "Мастерская", "🛠️", "cream"),
-    RoomMeta("kitchen", "Кухня", "☕", "mint")
+    RoomMeta("bedroom", "Лофт", "🏙️", "dark_loft"),
+    RoomMeta("workshop", "Студия", "🛠️", "glass_studio"),
+    RoomMeta("kitchen", "Улица", "🌃", "sunset_city")
 )
 
 data class RoomState(
     val id: String,
     val wallpaperId: String,
     val lightsDimmed: Boolean,
-    val items: List<RoomItem>
+    val items: List<RoomItem>,
+    val customBgFile: String? = null
 )
 
 data class RoomWallpaper(
@@ -107,70 +108,60 @@ data class RoomWallpaper(
     val wallBottom: Color,
     val floorTop: Color,
     val floorBottom: Color,
-    val baseboard: Color,
+    val accentTrim: Color,
     val rugOuter: Color,
     val rugInner: Color,
-    val windowFrame: Color,
-    val windowSky: Color,
-    val isNight: Boolean
+    val style: String // "dark_loft", "glass_studio", "sunset_city", "night_street"
 )
 
 internal val RoomWallpapers = listOf(
     RoomWallpaper(
-        id = "lavender",
-        name = "Лаванда",
-        wallTop = Color(0xFFE6DCFF),
-        wallBottom = Color(0xFFF5F0FF),
-        floorTop = Color(0xFFCBB49D),
-        floorBottom = Color(0xFFAE9379),
-        baseboard = Color(0xFFFFFFFF),
-        rugOuter = Color(0xFFD2C1FA),
-        rugInner = Color(0xFFE8DFFE),
-        windowFrame = Color(0xFFFFFFFF),
-        windowSky = Color(0xFFC6E5FF),
-        isNight = false
+        id = "dark_loft",
+        name = "Тёмный лофт",
+        wallTop = Color(0xFF1A1822),
+        wallBottom = Color(0xFF282433),
+        floorTop = Color(0xFF3A2D26),
+        floorBottom = Color(0xFF231A16),
+        accentTrim = Color(0xFF121017),
+        rugOuter = Color(0xFF3E3845),
+        rugInner = Color(0xFF4B4554),
+        style = "dark_loft"
     ),
     RoomWallpaper(
-        id = "cream",
-        name = "Тёплый крем",
-        wallTop = Color(0xFFF7EADA),
-        wallBottom = Color(0xFFFFF8EF),
-        floorTop = Color(0xFFCBA680),
-        floorBottom = Color(0xFFAE8862),
-        baseboard = Color(0xFFFFFAF4),
-        rugOuter = Color(0xFFE8D0B5),
-        rugInner = Color(0xFFF7EADB),
-        windowFrame = Color(0xFFFFFCF7),
-        windowSky = Color(0xFFC9E7FA),
-        isNight = false
+        id = "glass_studio",
+        name = "Стеклянная студия",
+        wallTop = Color(0xFF242126),
+        wallBottom = Color(0xFF332E36),
+        floorTop = Color(0xFF4E3D31),
+        floorBottom = Color(0xFF31261E),
+        accentTrim = Color(0xFF17151A),
+        rugOuter = Color(0xFFCEC6BC),
+        rugInner = Color(0xFFDDD6CD),
+        style = "glass_studio"
     ),
     RoomWallpaper(
-        id = "mint",
-        name = "Мятный сад",
-        wallTop = Color(0xFFD5F0E4),
-        wallBottom = Color(0xFFECF9F2),
-        floorTop = Color(0xFFBFA188),
-        floorBottom = Color(0xFF9F826A),
-        baseboard = Color(0xFFFFFFFF),
-        rugOuter = Color(0xFFAFE0CC),
-        rugInner = Color(0xFFD7F2E7),
-        windowFrame = Color(0xFFFFFFFF),
-        windowSky = Color(0xFFC0ECFF),
-        isNight = false
+        id = "sunset_city",
+        name = "Закат в городе",
+        wallTop = Color(0xFFFFB76B),
+        wallBottom = Color(0xFFFFE29A),
+        floorTop = Color(0xFFC87D44),
+        floorBottom = Color(0xFF8C4A27),
+        accentTrim = Color(0xFF4A2516),
+        rugOuter = Color(0xFF6B351D),
+        rugInner = Color(0xFF874627),
+        style = "sunset_city"
     ),
     RoomWallpaper(
-        id = "night",
-        name = "Ночной уют",
-        wallTop = Color(0xFF211C33),
-        wallBottom = Color(0xFF332A52),
-        floorTop = Color(0xFF473830),
-        floorBottom = Color(0xFF322722),
-        baseboard = Color(0xFF564B73),
-        rugOuter = Color(0xFF55427E),
-        rugInner = Color(0xFF6B5698),
-        windowFrame = Color(0xFF4D4369),
-        windowSky = Color(0xFF101326),
-        isNight = true
+        id = "night_street",
+        name = "Ночной проспект",
+        wallTop = Color(0xFF0E1324),
+        wallBottom = Color(0xFF1D243B),
+        floorTop = Color(0xFF2C232A),
+        floorBottom = Color(0xFF191318),
+        accentTrim = Color(0xFF0B0E18),
+        rugOuter = Color(0xFF283148),
+        rugInner = Color(0xFF384463),
+        style = "night_street"
     )
 )
 
@@ -182,7 +173,6 @@ private val RoomCatalog = listOf(
     CatalogProp("🪑", "Кресло", "Мебель"),
     CatalogProp("🪞", "Зеркало", "Мебель"),
     CatalogProp("🚪", "Дверь", "Мебель"),
-    CatalogProp("🛁", "Ванна", "Мебель"),
     CatalogProp("🕰️", "Часы", "Мебель"),
     CatalogProp("📦", "Коробка", "Мебель"),
     CatalogProp("💡", "Лампа", "Свет"),
@@ -195,7 +185,6 @@ private val RoomCatalog = listOf(
     CatalogProp("🖼️", "Картина", "Декор"),
     CatalogProp("🎀", "Бант", "Декор"),
     CatalogProp("🧸", "Мишка", "Декор"),
-    CatalogProp("🎈", "Шарик", "Декор"),
     CatalogProp("💻", "Ноутбук", "Хобби"),
     CatalogProp("🎧", "Наушники", "Хобби"),
     CatalogProp("📚", "Книги", "Хобби"),
@@ -230,11 +219,11 @@ private val PetReactions = mapOf(
 )
 
 private val NoteColors = listOf(
-    0xFFFFF3B0L, // Жёлтый
-    0xFFFFD6E8L, // Розовый
-    0xFFD3F4E2L, // Мятный
-    0xFFE5DCFFL, // Лавандовый
-    0xFFD4ECFFL  // Голубой
+    0xFFFFF3B0L,
+    0xFFFFD6E8L,
+    0xFFD3F4E2L,
+    0xFFE5DCFFL,
+    0xFFD4ECFFL
 )
 
 // ---------------- Фигурные формы для фото ----------------
@@ -280,26 +269,21 @@ private fun frameStyleLabel(style: Int): String = when (style) {
 
 internal fun defaultRoomItemsFor(roomId: String): List<RoomItem> = when (roomId) {
     "workshop" -> listOf(
-        RoomItem("ws_lamp", "emoji", "💡", "Лампа", 0.50f, 0.16f, scale = 1.15f, zIndex = 1),
-        RoomItem("ws_laptop", "emoji", "💻", "Ноутбук", 0.34f, 0.64f, scale = 1.35f, zIndex = 2),
-        RoomItem("ws_robot", "emoji", "🤖", "Робот", 0.72f, 0.66f, scale = 1.25f, zIndex = 3),
-        RoomItem("ws_car", "emoji", "🚗", "Машинка", 0.52f, 0.80f, scale = 1.15f, zIndex = 4),
-        RoomItem("ws_note", "note", "План на день:\nсобрать модель!", "Стикер", 0.24f, 0.36f, scale = 1.0f, rotation = -4f, zIndex = 5, noteColorHex = 0xFFFFF3B0L)
+        RoomItem("ws_lamp", "emoji", "💡", "Лампа", 0.50f, 0.16f, scale = 1.0f, zIndex = 1),
+        RoomItem("ws_laptop", "emoji", "💻", "Ноутбук", 0.32f, 0.72f, scale = 1.25f, zIndex = 2),
+        RoomItem("ws_robot", "emoji", "🤖", "Робот", 0.74f, 0.74f, scale = 1.15f, zIndex = 3),
+        RoomItem("ws_car", "emoji", "🚗", "Машинка", 0.53f, 0.82f, scale = 1.15f, zIndex = 4)
     )
     "kitchen" -> listOf(
-        RoomItem("kt_light", "emoji", "✨", "Гирлянда", 0.50f, 0.14f, scale = 1.25f, zIndex = 1),
-        RoomItem("kt_coffee", "emoji", "☕", "Кофе", 0.34f, 0.68f, scale = 1.15f, zIndex = 2),
-        RoomItem("kt_cake", "emoji", "🍰", "Торт", 0.62f, 0.70f, scale = 1.15f, zIndex = 3),
-        RoomItem("kt_plant", "emoji", "🪴", "Растение", 0.82f, 0.62f, scale = 1.2f, zIndex = 4),
-        RoomItem("kt_cat", "emoji", "🐈", "Кот", 0.44f, 0.85f, scale = 1.0f, zIndex = 5)
+        RoomItem("kt_light", "emoji", "✨", "Гирлянда", 0.50f, 0.22f, scale = 1.2f, zIndex = 1),
+        RoomItem("kt_coffee", "emoji", "☕", "Кофе", 0.28f, 0.76f, scale = 1.1f, zIndex = 2),
+        RoomItem("kt_cat", "emoji", "🐈", "Кот", 0.68f, 0.82f, scale = 1.0f, zIndex = 3)
     )
     else -> listOf(
-        RoomItem("def_light", "emoji", "🌙", "Ночник", 0.78f, 0.34f, scale = 1.05f, zIndex = 1),
-        RoomItem("def_bed", "emoji", "🛏️", "Кровать", 0.28f, 0.73f, scale = 1.65f, zIndex = 2),
-        RoomItem("def_plant", "emoji", "🪴", "Растение", 0.80f, 0.62f, scale = 1.2f, zIndex = 3),
-        RoomItem("def_chair", "emoji", "🪑", "Кресло", 0.74f, 0.79f, scale = 1.25f, zIndex = 4),
-        RoomItem("def_bear", "emoji", "🧸", "Мишка", 0.32f, 0.66f, scale = 0.85f, zIndex = 5),
-        RoomItem("def_cat", "emoji", "🐈", "Кот", 0.48f, 0.86f, scale = 0.98f, zIndex = 6)
+        RoomItem("def_sofa", "emoji", "🛋️", "Диван", 0.44f, 0.72f, scale = 1.65f, zIndex = 1),
+        RoomItem("def_plant", "emoji", "🪴", "Растение", 0.14f, 0.70f, scale = 1.35f, zIndex = 2),
+        RoomItem("def_books", "emoji", "📚", "Книги", 0.82f, 0.74f, scale = 1.1f, zIndex = 3),
+        RoomItem("def_cat", "emoji", "🐈", "Кот", 0.62f, 0.84f, scale = 0.95f, zIndex = 4)
     )
 }
 
@@ -308,7 +292,8 @@ internal fun defaultRoomStates(): Map<String, RoomState> = RoomList.associate { 
         id = meta.id,
         wallpaperId = meta.defaultWallpaper,
         lightsDimmed = false,
-        items = defaultRoomItemsFor(meta.id)
+        items = defaultRoomItemsFor(meta.id),
+        customBgFile = null
     )
 }
 
@@ -350,6 +335,7 @@ internal fun saveRoomStates(prefs: SharedPreferences, states: Map<String, RoomSt
         val roomObj = JSONObject()
         roomObj.put("wallpaper", state.wallpaperId)
         roomObj.put("dimmed", state.lightsDimmed)
+        if (state.customBgFile != null) roomObj.put("customBg", state.customBgFile)
         val arr = JSONArray()
         state.items.forEach { arr.put(roomItemToJson(it)) }
         roomObj.put("items", arr)
@@ -361,19 +347,7 @@ internal fun saveRoomStates(prefs: SharedPreferences, states: Map<String, RoomSt
 internal fun loadRoomStates(prefs: SharedPreferences): Map<String, RoomState> {
     val raw = prefs.getString("room_states_json", null)
     if (raw == null) {
-        // Миграция старой единственной комнаты из v0.4 в «Спальню»
-        val defaults = defaultRoomStates().toMutableMap()
-        val legacyRaw = prefs.getString("room_items_json", null)
-        if (legacyRaw != null) {
-            try {
-                val arr = JSONArray(legacyRaw)
-                val migrated = buildList {
-                    for (i in 0 until arr.length()) add(roomItemFromJson(arr.getJSONObject(i), i))
-                }
-                val legacyWp = prefs.getString("room_wallpaper", "lavender") ?: "lavender"
-                defaults["bedroom"] = RoomState("bedroom", legacyWp, false, migrated)
-            } catch (_: Exception) { }
-        }
+        val defaults = defaultRoomStates()
         saveRoomStates(prefs, defaults)
         return defaults
     }
@@ -383,8 +357,10 @@ internal fun loadRoomStates(prefs: SharedPreferences): Map<String, RoomState> {
         RoomList.forEach { meta ->
             val roomObj = root.optJSONObject(meta.id)
             if (roomObj != null) {
-                val wp = roomObj.optString("wallpaper", meta.defaultWallpaper)
+                val rawWp = roomObj.optString("wallpaper", meta.defaultWallpaper)
+                val wp = if (RoomWallpapers.any { it.id == rawWp }) rawWp else meta.defaultWallpaper
                 val dimmed = roomObj.optBoolean("dimmed", false)
+                val customBg = roomObj.optString("customBg", "").takeIf { it.isNotBlank() }
                 val arr = roomObj.optJSONArray("items")
                 val list = mutableListOf<RoomItem>()
                 if (arr != null) {
@@ -392,9 +368,9 @@ internal fun loadRoomStates(prefs: SharedPreferences): Map<String, RoomState> {
                         list.add(roomItemFromJson(arr.getJSONObject(i), i))
                     }
                 }
-                result[meta.id] = RoomState(meta.id, wp, dimmed, list)
+                result[meta.id] = RoomState(meta.id, wp, dimmed, list, customBg)
             } else {
-                result[meta.id] = RoomState(meta.id, meta.defaultWallpaper, false, defaultRoomItemsFor(meta.id))
+                result[meta.id] = RoomState(meta.id, meta.defaultWallpaper, false, defaultRoomItemsFor(meta.id), null)
             }
         }
         result
@@ -404,12 +380,12 @@ internal fun loadRoomStates(prefs: SharedPreferences): Map<String, RoomState> {
 }
 
 private fun roomItemBaseDp(item: RoomItem): Float = when (item.type) {
-    "image" -> if (item.frameStyle == 6) 114f * item.scale else 102f * item.scale
-    "note" -> 96f * item.scale
-    else -> 60f * item.scale
+    "image" -> if (item.frameStyle == 6) 104f * item.scale else 92f * item.scale
+    "note" -> 86f * item.scale
+    else -> 54f * item.scale
 }
 
-// ---------------- Экран мира (3:4, несколько комнат, жесты, интерактив) ----------------
+// ---------------- Экран мира (горизонтальный 4:3, лофт/город + свой фон из галереи) ----------------
 
 @Composable
 fun WorldScreen(
@@ -433,7 +409,7 @@ fun WorldScreen(
     val scope = rememberCoroutineScope()
 
     val currentRoom = roomStates[currentRoomId]
-        ?: RoomState(currentRoomId, "lavender", false, defaultRoomItemsFor(currentRoomId))
+        ?: RoomState(currentRoomId, "dark_loft", false, defaultRoomItemsFor(currentRoomId))
     val items = currentRoom.items
 
     var selectedId by remember(currentRoomId) { mutableStateOf<String?>(null) }
@@ -444,7 +420,6 @@ fun WorldScreen(
     var editingNoteItem by remember { mutableStateOf<RoomItem?>(null) }
     var editingCaptionItem by remember { mutableStateOf<RoomItem?>(null) }
 
-    // Реакция питомца: (itemId, message)
     var petBubble by remember(currentRoomId) { mutableStateOf<Pair<String, String>?>(null) }
     var petBubbleTick by remember { mutableIntStateOf(0) }
 
@@ -456,12 +431,14 @@ fun WorldScreen(
     }
 
     val bitmapCache = remember { mutableStateMapOf<String, ImageBitmap>() }
+    val bgBitmapCache = remember { mutableStateMapOf<String, ImageBitmap>() }
 
     LaunchedEffect(resetVersion) {
         if (resetVersion > 0) {
             selectedId = null
             petBubble = null
             bitmapCache.clear()
+            bgBitmapCache.clear()
         }
     }
 
@@ -475,12 +452,23 @@ fun WorldScreen(
         }
     }
 
+    val allBgNames = roomStates.values.mapNotNull { it.customBgFile }.distinct()
+    LaunchedEffect(allBgNames, resetVersion) {
+        allBgNames.forEach { fileName ->
+            if (!bgBitmapCache.containsKey(fileName)) {
+                val loaded = withContext(Dispatchers.IO) { loadBitmapFromDir(context, "room_items", fileName) }
+                if (loaded != null) bgBitmapCache[fileName] = loaded
+            }
+        }
+    }
+
     fun updateCurrentRoom(transform: (RoomState) -> RoomState, persist: Boolean = true) {
         val base = roomStates[currentRoomId] ?: currentRoom
         roomStates[currentRoomId] = transform(base)
         if (persist) onPersistRooms()
     }
 
+    // Загрузка вещи из галереи
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -518,13 +506,41 @@ fun WorldScreen(
         }
     }
 
+    // Загрузка своего фото-фона комнаты из галереи
+    val bgPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val fileName = withContext(Dispatchers.IO) {
+                    importBitmapToDir(context, uri, "room_items", "bg", 1280)
+                }
+                if (fileName != null) {
+                    val bmp = withContext(Dispatchers.IO) { loadBitmapFromDir(context, "room_items", fileName) }
+                    if (bmp != null) bgBitmapCache[fileName] = bmp
+                    val oldBg = currentRoom.customBgFile
+                    if (oldBg != null && oldBg != fileName) {
+                        deleteFileFromDir(context, "room_items", oldBg)
+                        bgBitmapCache.remove(oldBg)
+                    }
+                    updateCurrentRoom({ it.copy(customBgFile = fileName) })
+                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    Toast.makeText(context, "Фон комнаты обновлён", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Не удалось загрузить фон", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     val wallpaper = RoomWallpapers.find { it.id == currentRoom.wallpaperId } ?: RoomWallpapers.first()
+    val customBgBitmap = currentRoom.customBgFile?.let { bgBitmapCache[it] }
     val selectedItem = items.find { it.id == selectedId }
     val totalThingsCount = roomStates.values.sumOf { it.items.size }
     val currentHour = remember { LocalTime.now().hour }
 
     Column(Modifier.fillMaxSize()) {
-        // Шапка с переключателем света, живого окна и блокировки
+        // Шапка
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -551,7 +567,7 @@ fun WorldScreen(
                         onToggleLiveWindow(!liveWindowEnabled)
                         Toast.makeText(
                             context,
-                            if (!liveWindowEnabled) "Живое окно по времени включено" else "Окно по теме обоев",
+                            if (!liveWindowEnabled) "Живое небо по времени включено" else "Небо по стилю локации",
                             Toast.LENGTH_SHORT
                         ).show()
                     },
@@ -559,7 +575,7 @@ fun WorldScreen(
                 ) {
                     Icon(
                         imageVector = if (liveWindowEnabled) Icons.Default.WbSunny else Icons.Default.NightsStay,
-                        contentDescription = "Живое окно",
+                        contentDescription = "Живое небо",
                         tint = if (liveWindowEnabled) palette.accent else palette.muted,
                         modifier = Modifier.size(20.dp)
                     )
@@ -573,7 +589,7 @@ fun WorldScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lightbulb,
-                        contentDescription = "Свет в комнате",
+                        contentDescription = "Свет",
                         tint = if (currentRoom.lightsDimmed) Color(0xFFFFD56B) else palette.muted,
                         modifier = Modifier.size(20.dp)
                     )
@@ -596,7 +612,7 @@ fun WorldScreen(
             }
         }
 
-        // Переключатель комнат (Спальня / Мастерская / Кухня)
+        // Переключатель локаций
         Row(
             Modifier
                 .fillMaxWidth()
@@ -634,23 +650,23 @@ fun WorldScreen(
 
         if (showHints && !locked && selectedItem == null) {
             Text(
-                text = "1 палец — двигать · 2 пальца — масштаб и поворот · тап по лампе/питомцу — интерактив.",
+                text = "1 палец — двигать · 2 пальца — масштаб и поворот · в «Фон» можно поставить свою картинку.",
                 color = palette.muted,
                 fontSize = 10.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
             )
         }
 
-        // Комната строго в вертикальном формате 3:4 (ширина:высота = 3:4)
+        // Горизонтальная сцена 4:3 (длина 4, высота/ширина 3)
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
-            val targetW = minOf(maxWidth, maxHeight * 3f / 4f)
-            val targetH = targetW * 4f / 3f
+            val targetW = minOf(maxWidth, maxHeight * 4f / 3f)
+            val targetH = targetW * 3f / 4f
             val roomWPx = with(density) { targetW.toPx() }
             val roomHPx = with(density) { targetH.toPx() }
 
@@ -667,7 +683,7 @@ fun WorldScreen(
                         val cy = item.yFraction * roomHPx
                         val half = maxOf(
                             with(density) { roomItemBaseDp(item).dp.toPx() } / 2f,
-                            with(density) { 28.dp.toPx() }
+                            with(density) { 26.dp.toPx() }
                         )
                         abs(pos.x - cx) <= half && abs(pos.y - cy) <= half
                     }
@@ -676,13 +692,13 @@ fun WorldScreen(
             Box(
                 modifier = Modifier
                     .size(width = targetW, height = targetH)
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(1.5.dp, palette.divider, RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(22.dp))
+                    .border(1.5.dp, palette.divider, RoundedCornerShape(22.dp))
                     .pointerInput(currentRoomId, roomWPx, roomHPx) {
                         awaitEachGesture {
                             val firstDown = awaitFirstDown(requireUnconsumed = false)
                             val downPos = firstDown.position
-                            var hitOnDown = hitTest(downPos)
+                            val hitOnDown = hitTest(downPos)
                             var activeId: String? = if (!latestLocked) (hitOnDown?.id ?: latestSelectedId) else null
                             var moved = false
                             var usedMultiTouch = false
@@ -727,7 +743,7 @@ fun WorldScreen(
                                         totalMove += dist
                                         if (totalMove > 10f && hitOnDown != null) {
                                             moved = true
-                                            val dragId = hitOnDown!!.id
+                                            val dragId = hitOnDown.id
                                             selectedId = dragId
                                             updateCurrentRoom({ state ->
                                                 val list = state.items.toMutableList()
@@ -750,7 +766,6 @@ fun WorldScreen(
                             if (moved) {
                                 onPersistRooms()
                             } else {
-                                // Короткий тап: интерактив работает даже если комната закреплена!
                                 val tapped = hitOnDown
                                 if (tapped != null) {
                                     if (tapped.type == "emoji" && tapped.value in LightEmojis) {
@@ -758,7 +773,7 @@ fun WorldScreen(
                                         if (latestHapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     } else if (tapped.type == "emoji" && tapped.value in PetReactions) {
                                         val list = PetReactions[tapped.value]!!
-                                        val msg = list[(petBubbleTick) % list.size]
+                                        val msg = list[petBubbleTick % list.size]
                                         petBubble = tapped.id to msg
                                         petBubbleTick++
                                         if (latestHapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -771,13 +786,22 @@ fun WorldScreen(
                         }
                     }
             ) {
-                // Фон комнаты с живым окном
-                RoomBackdropCanvas(
-                    wallpaper = wallpaper,
-                    liveWindow = liveWindowEnabled,
-                    hourOfDay = currentHour,
-                    modifier = Modifier.fillMaxSize()
-                )
+                // Фон: либо загруженная пользователем картинка, либо современный интерьер/город
+                if (customBgBitmap != null) {
+                    Image(
+                        bitmap = customBgBitmap,
+                        contentDescription = "Фон комнаты",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    ModernSceneBackdropCanvas(
+                        wallpaper = wallpaper,
+                        liveWindow = liveWindowEnabled,
+                        hourOfDay = currentHour,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
                 // Предметы комнаты
                 items.sortedBy { it.zIndex }.forEach { item ->
@@ -796,14 +820,12 @@ fun WorldScreen(
                                 )
                             }
                             .size(itemSizeDp)
-                            .graphicsLayer {
-                                rotationZ = item.rotation
-                            }
+                            .graphicsLayer { rotationZ = item.rotation }
                             .then(
                                 if (isSelected) {
                                     Modifier
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(palette.accent.copy(alpha = 0.16f))
+                                        .background(palette.accent.copy(alpha = 0.18f))
                                         .border(2.dp, palette.accent, RoundedCornerShape(14.dp))
                                 } else {
                                     Modifier
@@ -813,7 +835,7 @@ fun WorldScreen(
                     ) {
                         when (item.type) {
                             "emoji" -> {
-                                val emojiFontSp = with(density) { (42.dp * item.scale).toSp() }
+                                val emojiFontSp = with(density) { (38.dp * item.scale).toSp() }
                                 Text(
                                     text = item.value,
                                     fontSize = emojiFontSp,
@@ -830,12 +852,12 @@ fun WorldScreen(
                                     shadowElevation = 3.dp,
                                     modifier = Modifier.fillMaxSize().padding(4.dp)
                                 ) {
-                                    Box(Modifier.fillMaxSize().padding(7.dp), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
                                         Text(
                                             text = item.value.ifBlank { "Заметка" },
                                             color = Color(0xFF2B2438),
-                                            fontSize = (10f * item.scale).coerceIn(8f, 18f).sp,
-                                            lineHeight = (12f * item.scale).coerceIn(10f, 21f).sp,
+                                            fontSize = (9.5f * item.scale).coerceIn(7.5f, 17f).sp,
+                                            lineHeight = (11.5f * item.scale).coerceIn(9.5f, 20f).sp,
                                             fontWeight = FontWeight.Medium,
                                             textAlign = TextAlign.Center,
                                             maxLines = 5,
@@ -848,7 +870,6 @@ fun WorldScreen(
                             else -> {
                                 val bmp = bitmapCache[item.value]
                                 if (item.frameStyle == 6) {
-                                    // Поляроид с подписью снизу
                                     Surface(
                                         color = Color.White,
                                         shape = RoundedCornerShape(6.dp),
@@ -881,7 +902,7 @@ fun WorldScreen(
                                             Text(
                                                 text = item.caption.ifBlank { "момент ✨" },
                                                 color = Color(0xFF3A3248),
-                                                fontSize = (9f * item.scale).coerceIn(7f, 14f).sp,
+                                                fontSize = (8.5f * item.scale).coerceIn(7f, 13f).sp,
                                                 fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -923,7 +944,7 @@ fun WorldScreen(
                                             Icons.Default.AddPhotoAlternate,
                                             contentDescription = null,
                                             tint = palette.muted,
-                                            modifier = Modifier.size(26.dp)
+                                            modifier = Modifier.size(24.dp)
                                         )
                                     }
                                 }
@@ -931,7 +952,6 @@ fun WorldScreen(
                         }
                     }
 
-                    // Плавающая реакция питомца
                     if (petBubble?.first == item.id) {
                         Surface(
                             color = palette.surface,
@@ -940,8 +960,8 @@ fun WorldScreen(
                             border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.4f)),
                             modifier = Modifier.offset {
                                 IntOffset(
-                                    x = (centerX - with(density) { 42.dp.toPx() }.roundToInt()).coerceIn(8, (roomWPx - 120).toInt().coerceAtLeast(8)),
-                                    y = (centerY - (itemSizePx / 2f).roundToInt() - with(density) { 30.dp.toPx() }.roundToInt()).coerceAtLeast(8)
+                                    x = (centerX - with(density) { 40.dp.toPx() }.roundToInt()).coerceIn(8, (roomWPx - 120).toInt().coerceAtLeast(8)),
+                                    y = (centerY - (itemSizePx / 2f).roundToInt() - with(density) { 28.dp.toPx() }.roundToInt()).coerceAtLeast(8)
                                 )
                             }
                         ) {
@@ -956,25 +976,25 @@ fun WorldScreen(
                     }
                 }
 
-                // Мягкое затемнение при приглушённом свете + тёплое свечение вокруг ламп/гирлянд
+                // Мягкое затемнение при приглушённом свете + тёплое свечение
                 if (currentRoom.lightsDimmed) {
                     val lightPositions = items.filter { it.type == "emoji" && it.value in LightEmojis }
                     Canvas(Modifier.fillMaxSize()) {
-                        drawRect(Color(0xFF0A0818).copy(alpha = 0.44f))
+                        drawRect(Color(0xFF070611).copy(alpha = 0.46f))
                         if (lightPositions.isEmpty()) {
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFFFFE599).copy(alpha = 0.28f), Color.Transparent),
-                                    center = Offset(size.width * 0.5f, size.height * 0.32f),
-                                    radius = size.width * 0.55f
+                                    colors = listOf(Color(0xFFFFE599).copy(alpha = 0.25f), Color.Transparent),
+                                    center = Offset(size.width * 0.5f, size.height * 0.30f),
+                                    radius = size.width * 0.45f
                                 ),
-                                radius = size.width * 0.55f,
-                                center = Offset(size.width * 0.5f, size.height * 0.32f)
+                                radius = size.width * 0.45f,
+                                center = Offset(size.width * 0.5f, size.height * 0.30f)
                             )
                         } else {
                             lightPositions.forEach { lp ->
                                 val c = Offset(lp.xFraction * size.width, lp.yFraction * size.height)
-                                val r = (95.dp.toPx() * lp.scale).coerceIn(70f, size.width * 0.7f)
+                                val r = (85.dp.toPx() * lp.scale).coerceIn(60f, size.width * 0.55f)
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(Color(0xFFFFE396).copy(alpha = 0.42f), Color.Transparent),
@@ -1193,8 +1213,8 @@ fun WorldScreen(
                     value = prop.emoji,
                     label = prop.label,
                     xFraction = (0.50f + jitter).coerceIn(0.2f, 0.8f),
-                    yFraction = if (prop.category == "Свет") 0.25f else 0.66f,
-                    scale = 1.25f,
+                    yFraction = if (prop.category == "Свет") 0.22f else 0.72f,
+                    scale = 1.2f,
                     zIndex = nextZ
                 )
                 updateCurrentRoom({ it.copy(items = it.items + created) })
@@ -1208,9 +1228,18 @@ fun WorldScreen(
     if (showWallpapers) {
         WallpaperDialog(
             currentId = currentRoom.wallpaperId,
+            hasCustomBg = currentRoom.customBgFile != null,
             onDismiss = { showWallpapers = false },
+            onPickGalleryBg = {
+                showWallpapers = false
+                bgPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
             onSelect = { id ->
-                updateCurrentRoom({ it.copy(wallpaperId = id) })
+                currentRoom.customBgFile?.let { old ->
+                    deleteFileFromDir(context, "room_items", old)
+                    bgBitmapCache.remove(old)
+                }
+                updateCurrentRoom({ it.copy(wallpaperId = id, customBgFile = null) })
                 showWallpapers = false
             }
         )
@@ -1237,7 +1266,7 @@ fun WorldScreen(
                         value = text,
                         label = "Стикер",
                         xFraction = 0.50f,
-                        yFraction = 0.36f,
+                        yFraction = 0.42f,
                         scale = 1.0f,
                         rotation = -3f,
                         zIndex = nextZ,
@@ -1290,6 +1319,250 @@ fun WorldScreen(
                 TextButton(onClick = { editingCaptionItem = null }) { Text("Отмена", color = palette.muted) }
             }
         )
+    }
+}
+
+// ---------------- Современные фоны (лофт, стеклянная студия, закат, ночной город) ----------------
+
+@Composable
+private fun ModernSceneBackdropCanvas(
+    wallpaper: RoomWallpaper,
+    liveWindow: Boolean,
+    hourOfDay: Int,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        val skyPhase = when {
+            !liveWindow -> when (wallpaper.style) {
+                "sunset_city" -> "sunset"
+                "night_street", "dark_loft", "glass_studio" -> "night"
+                else -> "day"
+            }
+            hourOfDay in 5..10 -> "morning"
+            hourOfDay in 11..16 -> "day"
+            hourOfDay in 17..20 -> "sunset"
+            else -> "night"
+        }
+
+        val skyColors = when (skyPhase) {
+            "morning" -> listOf(Color(0xFF8EC5FC), Color(0xFFFFD6B3))
+            "day" -> listOf(Color(0xFF7CB8E8), Color(0xFFD6ECFF))
+            "sunset" -> listOf(Color(0xFFFF8F4C), Color(0xFFFFC978), Color(0xFFFFF0B8))
+            else -> listOf(Color(0xFF0A0E1F), Color(0xFF1A213C), Color(0xFF282E4A))
+        }
+
+        when (wallpaper.style) {
+            "sunset_city", "night_street" -> {
+                // Городской пейзаж / терраса / ночной проспект
+                val horizon = h * 0.68f
+                drawRect(
+                    brush = Brush.verticalGradient(skyColors, startY = 0f, endY = horizon),
+                    topLeft = Offset.Zero,
+                    size = Size(w, horizon)
+                )
+
+                // Солнце на закате или луна ночью
+                if (skyPhase == "sunset") {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFFFFFAE0), Color(0xFFFFB75E).copy(alpha = 0.45f), Color.Transparent),
+                            center = Offset(w * 0.22f, horizon * 0.62f),
+                            radius = w * 0.34f
+                        ),
+                        radius = w * 0.34f,
+                        center = Offset(w * 0.22f, horizon * 0.62f)
+                    )
+                } else if (skyPhase == "night") {
+                    drawCircle(Color(0xFFFFF2C2), w * 0.045f, Offset(w * 0.78f, h * 0.16f))
+                    listOf(0.12f to 0.14f, 0.32f to 0.10f, 0.56f to 0.18f, 0.68f to 0.12f, 0.88f to 0.22f).forEach { (sx, sy) ->
+                        drawCircle(Color.White.copy(alpha = 0.7f), 1.6.dp.toPx(), Offset(w * sx, h * sy))
+                    }
+                }
+
+                // Силуэты зданий
+                val bldgColor = if (wallpaper.style == "sunset_city") Color(0xFF7A3F20).copy(alpha = 0.75f) else Color(0xFF141826)
+                val bldgColorFront = if (wallpaper.style == "sunset_city") Color(0xFF4D2414) else Color(0xFF0D101B)
+                val buildings = listOf(
+                    Rect(w * 0.02f, h * 0.24f, w * 0.18f, horizon),
+                    Rect(w * 0.16f, h * 0.34f, w * 0.36f, horizon),
+                    Rect(w * 0.34f, h * 0.20f, w * 0.56f, horizon),
+                    Rect(w * 0.54f, h * 0.30f, w * 0.76f, horizon),
+                    Rect(w * 0.74f, h * 0.14f, w * 0.98f, horizon)
+                )
+                buildings.forEachIndexed { idx, rect ->
+                    drawRect(if (idx % 2 == 0) bldgColor else bldgColorFront, rect.topLeft, rect.size)
+                    // Светящиеся окна
+                    val winCol = if (wallpaper.style == "sunset_city") Color(0xFFFFE5A3).copy(alpha = 0.35f) else Color(0xFFFFE6A0).copy(alpha = 0.65f)
+                    val cols = 3
+                    val rows = 5
+                    val cellW = rect.width / (cols + 1)
+                    val cellH = (rect.height * 0.8f) / (rows + 1)
+                    for (r in 0 until rows) {
+                        for (c in 0 until cols) {
+                            if ((idx + r + c) % 2 == 0) {
+                                drawRect(
+                                    winCol,
+                                    Offset(rect.left + cellW * (c + 0.5f), rect.top + cellH * (r + 0.6f)),
+                                    Size(cellW * 0.45f, cellH * 0.35f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Ограждение / парапет террасы с гирляндой
+                val railY = horizon - 14.dp.toPx()
+                drawLine(wallpaper.accentTrim, Offset(0f, railY), Offset(w, railY), strokeWidth = 3.dp.toPx())
+                listOf(0.12f, 0.36f, 0.64f, 0.88f).forEach { px ->
+                    drawLine(wallpaper.accentTrim, Offset(w * px, railY), Offset(w * px, horizon), strokeWidth = 4.dp.toPx())
+                }
+                // Огоньки гирлянды вдоль перил
+                for (i in 0..14) {
+                    val lx = w * (0.04f + i * 0.065f)
+                    val sag = if (i % 3 == 1) 4.dp.toPx() else 1.dp.toPx()
+                    drawCircle(Color(0xFFFFF1B8), 2.2.dp.toPx(), Offset(lx, railY + sag))
+                }
+
+                // Пол террасы / брусчатка
+                drawRect(
+                    brush = Brush.verticalGradient(listOf(wallpaper.floorTop, wallpaper.floorBottom), startY = horizon, endY = h),
+                    topLeft = Offset(0f, horizon),
+                    size = Size(w, h - horizon)
+                )
+                val tileLine = Color.Black.copy(alpha = 0.16f)
+                listOf(0.25f, 0.55f, 0.82f).forEach { frac ->
+                    val y = horizon + (h - horizon) * frac
+                    drawLine(tileLine, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
+                }
+            }
+
+            else -> {
+                // Современный лофт / стеклянная студия: потолок со спотами, панорамное окно, тёмный паркет
+                val ceilingH = h * 0.14f
+                val wallBottom = h * 0.68f
+
+                // Потолок с точечными светильниками
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(wallpaper.wallTop, wallpaper.wallBottom),
+                        startY = 0f,
+                        endY = ceilingH
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(w, ceilingH)
+                )
+                listOf(0.20f, 0.42f, 0.64f, 0.84f).forEach { lx ->
+                    val c = Offset(w * lx, ceilingH * 0.55f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(Color(0xFFFFE7A8).copy(alpha = 0.55f), Color.Transparent),
+                            center = c,
+                            radius = 22.dp.toPx()
+                        ),
+                        radius = 22.dp.toPx(),
+                        center = c
+                    )
+                    drawCircle(Color(0xFFFFF4CC), 3.dp.toPx(), c)
+                }
+
+                // Основная стена
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(wallpaper.wallBottom, wallpaper.wallTop),
+                        startY = ceilingH,
+                        endY = wallBottom
+                    ),
+                    topLeft = Offset(0f, ceilingH),
+                    size = Size(w, wallBottom - ceilingH)
+                )
+
+                // Панорамное окно в пол (слева/по центру)
+                val winLeft = w * 0.08f
+                val winRight = if (wallpaper.style == "glass_studio") w * 0.62f else w * 0.72f
+                val winTop = ceilingH + 4.dp.toPx()
+                val winBottom = wallBottom - 2.dp.toPx()
+                val winW = winRight - winLeft
+                val winH = winBottom - winTop
+
+                drawRect(
+                    brush = Brush.verticalGradient(skyColors, startY = winTop, endY = winBottom),
+                    topLeft = Offset(winLeft, winTop),
+                    size = Size(winW, winH)
+                )
+
+                // Городской горизонт за панорамным окном
+                val cityCol = Color(0xFF0C101E).copy(alpha = 0.78f)
+                val cityTop = winTop + winH * 0.55f
+                drawRect(cityCol, Offset(winLeft + winW * 0.05f, cityTop), Size(winW * 0.16f, winBottom - cityTop))
+                drawRect(cityCol, Offset(winLeft + winW * 0.25f, cityTop - winH * 0.12f), Size(winW * 0.18f, winBottom - (cityTop - winH * 0.12f)))
+                drawRect(cityCol, Offset(winLeft + winW * 0.48f, cityTop + winH * 0.06f), Size(winW * 0.20f, winBottom - (cityTop + winH * 0.06f)))
+                drawRect(cityCol, Offset(winLeft + winW * 0.72f, cityTop - winH * 0.05f), Size(winW * 0.22f, winBottom - (cityTop - winH * 0.05f)))
+
+                // Тёмные переплёты панорамного окна (лофт-рама)
+                val frameW = 3.5.dp.toPx()
+                drawRect(wallpaper.accentTrim, Offset(winLeft, winTop), Size(winW, frameW))
+                drawRect(wallpaper.accentTrim, Offset(winLeft, winBottom - frameW), Size(winW, frameW))
+                drawRect(wallpaper.accentTrim, Offset(winLeft, winTop), Size(frameW, winH))
+                drawRect(wallpaper.accentTrim, Offset(winRight - frameW, winTop), Size(frameW, winH))
+                val panes = 4
+                for (i in 1 until panes) {
+                    val px = winLeft + winW * (i.toFloat() / panes)
+                    drawRect(wallpaper.accentTrim, Offset(px - frameW / 2f, winTop), Size(frameW, winH))
+                }
+                drawRect(wallpaper.accentTrim, Offset(winLeft, winTop + winH * 0.26f), Size(winW, frameW))
+
+                // Стеклянная перегородка / стеллаж справа
+                val rightLeft = winRight + 10.dp.toPx()
+                val rightW = w - rightLeft - 10.dp.toPx()
+                if (rightW > 20f) {
+                    drawRect(
+                        color = Color(0xFF1C1922),
+                        topLeft = Offset(rightLeft, ceilingH + 10.dp.toPx()),
+                        size = Size(rightW, wallBottom - ceilingH - 10.dp.toPx())
+                    )
+                    // Полки с тёплой подсветкой
+                    for (s in 1..4) {
+                        val sy = ceilingH + (wallBottom - ceilingH) * (s * 0.20f)
+                        drawLine(Color(0xFF5A483A), Offset(rightLeft + 4.dp.toPx(), sy), Offset(rightLeft + rightW - 4.dp.toPx(), sy), strokeWidth = 2.5.dp.toPx())
+                        drawLine(Color(0xFFFFE29A).copy(alpha = 0.28f), Offset(rightLeft + 6.dp.toPx(), sy + 2.dp.toPx()), Offset(rightLeft + rightW - 6.dp.toPx(), sy + 2.dp.toPx()), strokeWidth = 1.5.dp.toPx())
+                    }
+                }
+
+                // Тёмный деревянный пол
+                drawRect(
+                    brush = Brush.verticalGradient(listOf(wallpaper.floorTop, wallpaper.floorBottom), startY = wallBottom, endY = h),
+                    topLeft = Offset(0f, wallBottom),
+                    size = Size(w, h - wallBottom)
+                )
+                val plankLine = Color.Black.copy(alpha = 0.22f)
+                listOf(0.22f, 0.48f, 0.74f).forEach { frac ->
+                    val y = wallBottom + (h - wallBottom) * frac
+                    drawLine(plankLine, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
+                }
+
+                // Минималистичный ковёр
+                val rugW = w * 0.56f
+                val rugH = (h - wallBottom) * 0.52f
+                val rugLeft = w * 0.14f
+                val rugTop = wallBottom + (h - wallBottom) * 0.24f
+                drawRoundRect(
+                    color = wallpaper.rugOuter,
+                    topLeft = Offset(rugLeft, rugTop),
+                    size = Size(rugW, rugH),
+                    cornerRadius = CornerRadius(8.dp.toPx())
+                )
+                val inset = 6.dp.toPx()
+                drawRoundRect(
+                    color = wallpaper.rugInner,
+                    topLeft = Offset(rugLeft + inset, rugTop + inset),
+                    size = Size((rugW - inset * 2).coerceAtLeast(1f), (rugH - inset * 2).coerceAtLeast(1f)),
+                    cornerRadius = CornerRadius(5.dp.toPx())
+                )
+            }
+        }
     }
 }
 
@@ -1367,201 +1640,6 @@ private fun StickyNoteDialog(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun RoomBackdropCanvas(
-    wallpaper: RoomWallpaper,
-    liveWindow: Boolean,
-    hourOfDay: Int,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val wallBottom = h * 0.58f
-
-        // Стена
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(wallpaper.wallTop, wallpaper.wallBottom),
-                startY = 0f,
-                endY = wallBottom
-            ),
-            topLeft = Offset.Zero,
-            size = Size(w, wallBottom)
-        )
-
-        // Окно по центру стены
-        val winW = w * 0.42f
-        val winH = wallBottom * 0.44f
-        val winLeft = (w - winW) / 2f
-        val winTop = wallBottom * 0.18f
-        val framePad = 8.dp.toPx()
-
-        drawRoundRect(
-            color = wallpaper.windowFrame,
-            topLeft = Offset(winLeft - framePad, winTop - framePad),
-            size = Size(winW + framePad * 2, winH + framePad * 2),
-            cornerRadius = CornerRadius(12.dp.toPx())
-        )
-
-        // Определяем фазу неба: живое окно по времени суток или статичная тема обоев
-        val skyPhase = when {
-            !liveWindow -> if (wallpaper.isNight) "night" else "day"
-            hourOfDay in 5..10 -> "morning"
-            hourOfDay in 11..16 -> "day"
-            hourOfDay in 17..20 -> "sunset"
-            else -> "night"
-        }
-
-        val skyBrush = when (skyPhase) {
-            "morning" -> Brush.verticalGradient(
-                listOf(Color(0xFF9ED4FF), Color(0xFFFFD8BA)),
-                startY = winTop,
-                endY = winTop + winH
-            )
-            "sunset" -> Brush.verticalGradient(
-                listOf(Color(0xFF6B5BA8), Color(0xFFF38B9B), Color(0xFFFFC58B)),
-                startY = winTop,
-                endY = winTop + winH
-            )
-            "night" -> Brush.verticalGradient(
-                listOf(Color(0xFF0E1228), Color(0xFF23254D)),
-                startY = winTop,
-                endY = winTop + winH
-            )
-            else -> Brush.verticalGradient(
-                listOf(Color(0xFF9CD8FF), Color(0xFFD8F0FF)),
-                startY = winTop,
-                endY = winTop + winH
-            )
-        }
-
-        drawRoundRect(
-            brush = skyBrush,
-            topLeft = Offset(winLeft, winTop),
-            size = Size(winW, winH),
-            cornerRadius = CornerRadius(6.dp.toPx())
-        )
-
-        when (skyPhase) {
-            "night" -> {
-                drawCircle(
-                    color = Color(0xFFFFF0B8),
-                    radius = winW * 0.12f,
-                    center = Offset(winLeft + winW * 0.72f, winTop + winH * 0.28f)
-                )
-                drawCircle(
-                    color = Color(0xFF151936),
-                    radius = winW * 0.10f,
-                    center = Offset(winLeft + winW * 0.67f, winTop + winH * 0.25f)
-                )
-                listOf(
-                    Offset(0.22f, 0.24f),
-                    Offset(0.36f, 0.62f),
-                    Offset(0.80f, 0.70f),
-                    Offset(0.18f, 0.74f),
-                    Offset(0.56f, 0.40f)
-                ).forEach { pt ->
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.85f),
-                        radius = 2.dp.toPx(),
-                        center = Offset(winLeft + winW * pt.x, winTop + winH * pt.y)
-                    )
-                }
-            }
-
-            "morning" -> {
-                drawCircle(
-                    color = Color(0xFFFFE598),
-                    radius = winW * 0.15f,
-                    center = Offset(winLeft + winW * 0.30f, winTop + winH * 0.74f)
-                )
-                drawCircle(Color.White.copy(alpha = 0.82f), winW * 0.11f, Offset(winLeft + winW * 0.68f, winTop + winH * 0.34f))
-                drawCircle(Color.White.copy(alpha = 0.82f), winW * 0.14f, Offset(winLeft + winW * 0.78f, winTop + winH * 0.36f))
-            }
-
-            "sunset" -> {
-                drawCircle(
-                    color = Color(0xFFFFB27D),
-                    radius = winW * 0.16f,
-                    center = Offset(winLeft + winW * 0.66f, winTop + winH * 0.74f)
-                )
-                drawCircle(Color(0xFFFFD8D8).copy(alpha = 0.55f), winW * 0.12f, Offset(winLeft + winW * 0.28f, winTop + winH * 0.34f))
-                drawCircle(Color(0xFFFFD8D8).copy(alpha = 0.55f), winW * 0.15f, Offset(winLeft + winW * 0.42f, winTop + winH * 0.36f))
-            }
-
-            else -> {
-                drawCircle(Color.White.copy(alpha = 0.88f), winW * 0.13f, Offset(winLeft + winW * 0.30f, winTop + winH * 0.36f))
-                drawCircle(Color.White.copy(alpha = 0.88f), winW * 0.16f, Offset(winLeft + winW * 0.44f, winTop + winH * 0.34f))
-                drawCircle(Color.White.copy(alpha = 0.88f), winW * 0.11f, Offset(winLeft + winW * 0.57f, winTop + winH * 0.38f))
-            }
-        }
-
-        // Переплёт окна и подоконник
-        val barThickness = 4.dp.toPx()
-        drawRect(
-            color = wallpaper.windowFrame,
-            topLeft = Offset(winLeft + winW / 2f - barThickness / 2f, winTop),
-            size = Size(barThickness, winH)
-        )
-        drawRect(
-            color = wallpaper.windowFrame,
-            topLeft = Offset(winLeft, winTop + winH * 0.52f - barThickness / 2f),
-            size = Size(winW, barThickness)
-        )
-        drawRoundRect(
-            color = wallpaper.windowFrame,
-            topLeft = Offset(winLeft - framePad * 1.5f, winTop + winH + framePad * 0.4f),
-            size = Size(winW + framePad * 3f, 9.dp.toPx()),
-            cornerRadius = CornerRadius(4.dp.toPx())
-        )
-
-        // Плинтус
-        val baseH = 12.dp.toPx()
-        drawRect(
-            color = wallpaper.baseboard,
-            topLeft = Offset(0f, wallBottom - baseH),
-            size = Size(w, baseH)
-        )
-
-        // Пол
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(wallpaper.floorTop, wallpaper.floorBottom),
-                startY = wallBottom,
-                endY = h
-            ),
-            topLeft = Offset(0f, wallBottom),
-            size = Size(w, h - wallBottom)
-        )
-
-        val lineColor = Color.Black.copy(alpha = if (wallpaper.isNight) 0.18f else 0.08f)
-        listOf(0.18f, 0.38f, 0.62f, 0.84f).forEach { frac ->
-            val y = wallBottom + (h - wallBottom) * frac
-            drawLine(lineColor, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
-        }
-
-        // Ковёр
-        val rugW = w * 0.72f
-        val rugH = (h - wallBottom) * 0.44f
-        val rugLeft = (w - rugW) / 2f
-        val rugTop = wallBottom + (h - wallBottom) * 0.28f
-        drawRoundRect(
-            color = wallpaper.rugOuter,
-            topLeft = Offset(rugLeft, rugTop),
-            size = Size(rugW, rugH),
-            cornerRadius = CornerRadius(24.dp.toPx())
-        )
-        val inset = 10.dp.toPx()
-        drawRoundRect(
-            color = wallpaper.rugInner,
-            topLeft = Offset(rugLeft + inset, rugTop + inset),
-            size = Size((rugW - inset * 2).coerceAtLeast(1f), (rugH - inset * 2).coerceAtLeast(1f)),
-            cornerRadius = CornerRadius(18.dp.toPx())
-        )
     }
 }
 
@@ -1671,17 +1749,32 @@ private fun CatalogDialog(
 @Composable
 private fun WallpaperDialog(
     currentId: String,
+    hasCustomBg: Boolean,
     onDismiss: () -> Unit,
+    onPickGalleryBg: () -> Unit,
     onSelect: (String) -> Unit
 ) {
     val palette = LocalAppPalette.current
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = palette.surface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("Фон комнаты", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Фон локации", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = onPickGalleryBg,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White)
+                ) {
+                    Icon(Icons.Default.AddPhotoAlternate, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Свой фон из галереи", fontWeight = FontWeight.Bold)
+                }
                 Spacer(Modifier.height(12.dp))
+                Text("Встроенные сцены", color = palette.muted, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
                 RoomWallpapers.forEach { wp ->
-                    val active = wp.id == currentId
+                    val active = !hasCustomBg && wp.id == currentId
                     Row(
                         Modifier
                             .fillMaxWidth()
