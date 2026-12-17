@@ -22,32 +22,25 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -63,10 +56,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +66,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -94,7 +84,6 @@ import java.time.format.TextStyle
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 // ---------------- Цвета и темы ----------------
 
@@ -140,30 +129,29 @@ private val DarkPalette = AppPalette(
     isDark = true
 )
 
-private val LocalAppPalette = staticCompositionLocalOf { LightPalette }
+internal val LocalAppPalette = staticCompositionLocalOf { LightPalette }
 
 // ---------------- Константы задач и фокуса ----------------
 
 private val TaskCategories = listOf("Учёба", "Языки", "Проект", "Спорт", "Быт", "Отдых")
 
 private val TaskColorOptions = listOf(
-    0xFF7655D9L, // Фиолетовый
-    0xFF2FA48FL, // Бирюзовый
-    0xFFE06D7EL, // Коралловый
-    0xFFD9943AL, // Янтарный
-    0xFF4A86D9L, // Синий
-    0xFF6B9E5CL  // Шалфей
+    0xFF7655D9L,
+    0xFF2FA48FL,
+    0xFFE06D7EL,
+    0xFFD9943AL,
+    0xFF4A86D9L,
+    0xFF6B9E5CL
 )
 
 private val TaskRewards = listOf(5, 10, 15, 20, 25, 35, 50)
 
-// Пресеты таймера фокуса (в минутах). Награда: 0,25 алмазика за минуту (= 25 сотых).
 private val FocusPresetsMinutes = listOf(10, 15, 20, 30, 45, 60)
 private const val DIAMOND_HUNDREDTHS_PER_MINUTE = 25
 
 // ---------------- Форматирование алмазиков ----------------
 
-private fun formatDiamonds(hundredths: Int): String {
+internal fun formatDiamonds(hundredths: Int): String {
     val sign = if (hundredths < 0) "-" else ""
     val absVal = abs(hundredths)
     val whole = absVal / 100
@@ -229,7 +217,7 @@ private val TitleOptions = listOf(
     TitleOption("novice", "Новичок", "Доступен сразу"),
     TitleOption("night_explorer", "Ночной исследователь", "Доступен сразу"),
     TitleOption("dreamer", "Мечтатель", "Доступен сразу"),
-    TitleOption("collector", "Коллекционер", "8+ вещей в комнате"),
+    TitleOption("collector", "Коллекционер", "8+ вещей в мире"),
     TitleOption("streak_keeper", "Хранитель серии", "Серия 3 дня подряд"),
     TitleOption("focus_master", "Мастер фокуса", "1 фокус-сессия")
 )
@@ -277,7 +265,7 @@ private fun avatarShapeForId(id: String): Shape = when (id) {
     else -> CircleShape
 }
 
-// ---------------- Модели данных ----------------
+// ---------------- Модели задач ----------------
 
 data class TaskItem(
     val id: String,
@@ -286,148 +274,8 @@ data class TaskItem(
     val colorHex: Long,
     val reward: Int,
     val repeatType: String, // "once", "daily", "weekdays"
-    val dateIso: String,    // для once — точная дата; для repeat — дата старта
+    val dateIso: String,
     val completedDates: Set<String> = emptySet()
-)
-
-data class ChatLine(val text: String, val user: Boolean)
-
-data class RoomItem(
-    val id: String,
-    val type: String, // "emoji" или "image"
-    val value: String, // символ эмодзи или имя PNG-файла в filesDir/room_items
-    val label: String,
-    val xFraction: Float,
-    val yFraction: Float,
-    val scale: Float = 1f,
-    val flipped: Boolean = false,
-    val zIndex: Int = 0,
-    val frameStyle: Int = 0 // 0 = без рамки, 1 = постер/рамка, 2 = круг (для картинок)
-)
-
-data class RoomWallpaper(
-    val id: String,
-    val name: String,
-    val wallTop: Color,
-    val wallBottom: Color,
-    val floorTop: Color,
-    val floorBottom: Color,
-    val baseboard: Color,
-    val rugOuter: Color,
-    val rugInner: Color,
-    val windowFrame: Color,
-    val windowSky: Color,
-    val isNight: Boolean
-)
-
-private val RoomWallpapers = listOf(
-    RoomWallpaper(
-        id = "lavender",
-        name = "Лаванда",
-        wallTop = Color(0xFFE6DCFF),
-        wallBottom = Color(0xFFF5F0FF),
-        floorTop = Color(0xFFCBB49D),
-        floorBottom = Color(0xFFAE9379),
-        baseboard = Color(0xFFFFFFFF),
-        rugOuter = Color(0xFFD2C1FA),
-        rugInner = Color(0xFFE8DFFE),
-        windowFrame = Color(0xFFFFFFFF),
-        windowSky = Color(0xFFC6E5FF),
-        isNight = false
-    ),
-    RoomWallpaper(
-        id = "cream",
-        name = "Тёплый крем",
-        wallTop = Color(0xFFF7EADA),
-        wallBottom = Color(0xFFFFF8EF),
-        floorTop = Color(0xFFCBA680),
-        floorBottom = Color(0xFFAE8862),
-        baseboard = Color(0xFFFFFAF4),
-        rugOuter = Color(0xFFE8D0B5),
-        rugInner = Color(0xFFF7EADB),
-        windowFrame = Color(0xFFFFFCF7),
-        windowSky = Color(0xFFC9E7FA),
-        isNight = false
-    ),
-    RoomWallpaper(
-        id = "mint",
-        name = "Мятный сад",
-        wallTop = Color(0xFFD5F0E4),
-        wallBottom = Color(0xFFECF9F2),
-        floorTop = Color(0xFFBFA188),
-        floorBottom = Color(0xFF9F826A),
-        baseboard = Color(0xFFFFFFFF),
-        rugOuter = Color(0xFFAFE0CC),
-        rugInner = Color(0xFFD7F2E7),
-        windowFrame = Color(0xFFFFFFFF),
-        windowSky = Color(0xFFC0ECFF),
-        isNight = false
-    ),
-    RoomWallpaper(
-        id = "night",
-        name = "Ночной уют",
-        wallTop = Color(0xFF211C33),
-        wallBottom = Color(0xFF332A52),
-        floorTop = Color(0xFF473830),
-        floorBottom = Color(0xFF322722),
-        baseboard = Color(0xFF564B73),
-        rugOuter = Color(0xFF55427E),
-        rugInner = Color(0xFF6B5698),
-        windowFrame = Color(0xFF4D4369),
-        windowSky = Color(0xFF101326),
-        isNight = true
-    )
-)
-
-data class CatalogProp(val emoji: String, val label: String, val category: String)
-
-private val RoomCatalog = listOf(
-    CatalogProp("🛏️", "Кровать", "Мебель"),
-    CatalogProp("🛋️", "Диван", "Мебель"),
-    CatalogProp("🪑", "Кресло", "Мебель"),
-    CatalogProp("🪞", "Зеркало", "Мебель"),
-    CatalogProp("🚪", "Дверь", "Мебель"),
-    CatalogProp("🛁", "Ванна", "Мебель"),
-    CatalogProp("🕰️", "Часы", "Мебель"),
-    CatalogProp("📦", "Коробка", "Мебель"),
-    CatalogProp("🪴", "Растение", "Декор"),
-    CatalogProp("🌵", "Кактус", "Декор"),
-    CatalogProp("🌸", "Цветы", "Декор"),
-    CatalogProp("🕯️", "Свеча", "Декор"),
-    CatalogProp("🖼️", "Картина", "Декор"),
-    CatalogProp("🎀", "Бант", "Декор"),
-    CatalogProp("✨", "Гирлянда", "Декор"),
-    CatalogProp("🧸", "Мишка", "Декор"),
-    CatalogProp("🎈", "Шарик", "Декор"),
-    CatalogProp("🌙", "Ночник", "Декор"),
-    CatalogProp("💻", "Ноутбук", "Хобби"),
-    CatalogProp("🎧", "Наушники", "Хобби"),
-    CatalogProp("📚", "Книги", "Хобби"),
-    CatalogProp("🎸", "Гитара", "Хобби"),
-    CatalogProp("🎨", "Палитра", "Хобби"),
-    CatalogProp("📷", "Камера", "Хобби"),
-    CatalogProp("🚗", "Машинка", "Хобби"),
-    CatalogProp("🤖", "Робот", "Хобби"),
-    CatalogProp("🎮", "Геймпад", "Хобби"),
-    CatalogProp("📝", "Блокнот", "Хобби"),
-    CatalogProp("☕", "Кофе", "Еда"),
-    CatalogProp("🍵", "Чай", "Еда"),
-    CatalogProp("🍰", "Торт", "Еда"),
-    CatalogProp("🍕", "Пицца", "Еда"),
-    CatalogProp("🍜", "Рамен", "Еда"),
-    CatalogProp("🐈", "Кот", "Еда"),
-    CatalogProp("🐕", "Пёс", "Еда"),
-    CatalogProp("🐇", "Зайка", "Еда"),
-    CatalogProp("🐟", "Рыбка", "Еда")
-)
-
-private fun defaultRoomItems(): List<RoomItem> = listOf(
-    RoomItem("def_bed", "emoji", "🛏️", "Кровать", 0.25f, 0.72f, scale = 1.75f, zIndex = 1),
-    RoomItem("def_plant", "emoji", "🪴", "Растение", 0.80f, 0.60f, scale = 1.25f, zIndex = 2),
-    RoomItem("def_chair", "emoji", "🪑", "Кресло", 0.73f, 0.77f, scale = 1.3f, zIndex = 3),
-    RoomItem("def_bear", "emoji", "🧸", "Мишка", 0.29f, 0.66f, scale = 0.88f, zIndex = 4),
-    RoomItem("def_books", "emoji", "📚", "Книги", 0.54f, 0.79f, scale = 0.98f, zIndex = 5),
-    RoomItem("def_cat", "emoji", "🐈", "Кот", 0.46f, 0.85f, scale = 0.98f, zIndex = 6)
 )
 
 private fun defaultTasks(today: LocalDate = LocalDate.now()): List<TaskItem> {
@@ -438,11 +286,6 @@ private fun defaultTasks(today: LocalDate = LocalDate.now()): List<TaskItem> {
         TaskItem("def_chaser", "Поработать над Chaser", "Проект", 0xFFE06D7EL, 20, "daily", iso)
     )
 }
-
-private fun roomItemBaseDp(item: RoomItem): Float =
-    if (item.type == "image") 104f * item.scale else 62f * item.scale
-
-// ---------------- Логика задач и серии ----------------
 
 private fun isTaskVisibleOnDate(task: TaskItem, date: LocalDate): Boolean {
     val dateStr = date.toString()
@@ -496,7 +339,7 @@ private fun computeBadges(
     BadgeItem("five_tasks", "🔥", "Разогрев", "Закрой 5 задач", totalCompleted >= 5),
     BadgeItem("streak_3", "⚡", "В ритме", "Серия 3 дня подряд", streak >= 3),
     BadgeItem("streak_7", "👑", "Хранитель серии", "Серия 7 дней подряд", streak >= 7),
-    BadgeItem("collector", "🛋️", "Коллекционер", "8+ вещей в комнате", roomCount >= 8),
+    BadgeItem("collector", "🛋️", "Коллекционер", "8+ вещей в мире", roomCount >= 8),
     BadgeItem("gallery_item", "🖼️", "Дизайнер", "Добавь вещь из галереи", hasGalleryItem),
     BadgeItem("focus_hero", "⏱️", "В потоке", "Заверши таймер фокуса", focusSessions >= 1),
     BadgeItem("custom_task", "✍️", "Свои правила", "Создай свою задачу", hasCustomTask)
@@ -514,7 +357,7 @@ private fun isTitleUnlocked(
     else -> true
 }
 
-// ---------------- Сохранение данных ----------------
+// ---------------- Сохранение задач и значков ----------------
 
 private fun saveTasks(prefs: SharedPreferences, tasks: List<TaskItem>) {
     val arr = JSONArray()
@@ -600,56 +443,9 @@ private fun loadPinnedBadges(prefs: SharedPreferences): List<String> {
     }
 }
 
-private fun saveRoomItems(prefs: SharedPreferences, items: List<RoomItem>) {
-    val arr = JSONArray()
-    items.forEach { item ->
-        val obj = JSONObject()
-        obj.put("id", item.id)
-        obj.put("type", item.type)
-        obj.put("value", item.value)
-        obj.put("label", item.label)
-        obj.put("x", item.xFraction.toDouble())
-        obj.put("y", item.yFraction.toDouble())
-        obj.put("scale", item.scale.toDouble())
-        obj.put("flipped", item.flipped)
-        obj.put("z", item.zIndex)
-        obj.put("frame", item.frameStyle)
-        arr.put(obj)
-    }
-    prefs.edit().putString("room_items_json", arr.toString()).apply()
-}
+// ---------------- Общая работа с картинками (комната + профиль + чат) ----------------
 
-private fun loadRoomItems(prefs: SharedPreferences): List<RoomItem> {
-    val raw = prefs.getString("room_items_json", null) ?: return defaultRoomItems()
-    return try {
-        val arr = JSONArray(raw)
-        val result = mutableListOf<RoomItem>()
-        for (i in 0 until arr.length()) {
-            val obj = arr.getJSONObject(i)
-            result.add(
-                RoomItem(
-                    id = obj.getString("id"),
-                    type = obj.getString("type"),
-                    value = obj.getString("value"),
-                    label = obj.optString("label", "Предмет"),
-                    xFraction = obj.optDouble("x", 0.5).toFloat().coerceIn(0.05f, 0.95f),
-                    yFraction = obj.optDouble("y", 0.6).toFloat().coerceIn(0.08f, 0.95f),
-                    scale = obj.optDouble("scale", 1.0).toFloat().coerceIn(0.5f, 2.5f),
-                    flipped = obj.optBoolean("flipped", false),
-                    zIndex = obj.optInt("z", i),
-                    frameStyle = obj.optInt("frame", 0).coerceIn(0, 2)
-                )
-            )
-        }
-        result
-    } catch (_: Exception) {
-        defaultRoomItems()
-    }
-}
-
-// ---------------- Работа с картинками (комната + профиль) ----------------
-
-private fun importBitmapToDir(
+internal fun importBitmapToDir(
     context: Context,
     uri: Uri,
     dirName: String,
@@ -719,7 +515,7 @@ private fun importBitmapToDir(
     }
 }
 
-private fun loadBitmapFromDir(context: Context, dirName: String, fileName: String): ImageBitmap? {
+internal fun loadBitmapFromDir(context: Context, dirName: String, fileName: String): ImageBitmap? {
     return try {
         val file = File(File(context.filesDir, dirName), fileName)
         if (!file.exists()) return null
@@ -729,14 +525,14 @@ private fun loadBitmapFromDir(context: Context, dirName: String, fileName: Strin
     }
 }
 
-private fun deleteFileFromDir(context: Context, dirName: String, fileName: String) {
+internal fun deleteFileFromDir(context: Context, dirName: String, fileName: String) {
     try {
         val file = File(File(context.filesDir, dirName), fileName)
         if (file.exists()) file.delete()
     } catch (_: Exception) { }
 }
 
-private fun clearAllFilesInDir(context: Context, dirName: String) {
+internal fun clearAllFilesInDir(context: Context, dirName: String) {
     try {
         val dir = File(context.filesDir, dirName)
         if (dir.exists()) dir.listFiles()?.forEach { it.delete() }
@@ -784,9 +580,10 @@ fun LifeQuestApp() {
 
     var showHints by remember { mutableStateOf(prefs.getBoolean("show_hints", true)) }
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics_enabled", true)) }
-    var roomWallpaperId by remember { mutableStateOf(prefs.getString("room_wallpaper", "lavender") ?: "lavender") }
+    var liveWindowEnabled by remember { mutableStateOf(prefs.getBoolean("live_window_enabled", true)) }
+    var currentRoomId by remember { mutableStateOf(prefs.getString("current_room_id", "bedroom") ?: "bedroom") }
 
-    // Баланс алмазиков хранится в сотых долях (100 = 1 алмазик) для точного шага 0,25
+    // Баланс алмазиков (в сотых долях)
     val initialDiamondsHundredths = remember {
         if (prefs.contains("coins_x100")) prefs.getInt("coins_x100", 12000)
         else prefs.getInt("coins", 120) * 100
@@ -803,18 +600,19 @@ fun LifeQuestApp() {
     var showFocusDialog by remember { mutableStateOf(false) }
 
     val tasks = remember { mutableStateListOf<TaskItem>().apply { addAll(loadTasks(prefs)) } }
-    val roomItems = remember { mutableStateListOf<RoomItem>().apply { addAll(loadRoomItems(prefs)) } }
+    val roomStates = remember { mutableStateMapOf<String, RoomState>().apply { putAll(loadRoomStates(prefs)) } }
     var roomResetVersion by remember { mutableIntStateOf(0) }
 
     val streak = remember(tasks.toList()) { calculateStreak(tasks) }
     val totalCompleted = archivedCompleted + tasks.sumOf { it.completedDates.size }
-    val hasGalleryItem = hasGalleryFlag || roomItems.any { it.type == "image" }
+    val totalRoomItemsCount = roomStates.values.sumOf { it.items.size }
+    val hasGalleryItem = hasGalleryFlag || roomStates.values.any { state -> state.items.any { it.type == "image" } }
     val hasCustomTask = hasCustomTaskFlag || tasks.any { !it.id.startsWith("def_") }
     val levelInfo = calculateLevelInfo(totalXp)
     val badges = computeBadges(
         totalCompleted = totalCompleted,
         streak = streak,
-        roomCount = roomItems.size,
+        roomCount = totalRoomItemsCount,
         hasGalleryItem = hasGalleryItem,
         focusSessions = focusSessions,
         hasCustomTask = hasCustomTask
@@ -960,26 +758,31 @@ fun LifeQuestApp() {
                             }
                         )
 
-                        1 -> ChatScreen()
+                        1 -> ChatScreen(prefs = prefs)
 
                         2 -> WorldScreen(
                             userName = userName,
                             diamondsHundredths = diamondsHundredths,
-                            items = roomItems,
-                            wallpaperId = roomWallpaperId,
+                            roomStates = roomStates,
+                            currentRoomId = currentRoomId,
+                            onSelectRoom = { id ->
+                                currentRoomId = id
+                                prefs.edit().putString("current_room_id", id).apply()
+                            },
+                            liveWindowEnabled = liveWindowEnabled,
+                            onToggleLiveWindow = { enabled ->
+                                liveWindowEnabled = enabled
+                                prefs.edit().putBoolean("live_window_enabled", enabled).apply()
+                            },
                             showHints = showHints,
                             hapticsEnabled = hapticsEnabled,
                             resetVersion = roomResetVersion,
-                            onWallpaperChange = { newId ->
-                                roomWallpaperId = newId
-                                prefs.edit().putString("room_wallpaper", newId).apply()
-                            },
                             onGalleryItemAdded = {
                                 hasGalleryFlag = true
                                 prefs.edit().putBoolean("earned_gallery_flag", true).apply()
                             },
-                            onPersistItems = {
-                                saveRoomItems(prefs, roomItems)
+                            onPersistRooms = {
+                                saveRoomStates(prefs, roomStates)
                             }
                         )
 
@@ -1020,13 +823,11 @@ fun LifeQuestApp() {
                                     },
                                     onResetRoom = {
                                         clearAllFilesInDir(context, "room_items")
-                                        roomItems.clear()
-                                        roomItems.addAll(defaultRoomItems())
-                                        saveRoomItems(prefs, roomItems)
-                                        roomWallpaperId = "lavender"
-                                        prefs.edit().putString("room_wallpaper", "lavender").apply()
+                                        roomStates.clear()
+                                        roomStates.putAll(defaultRoomStates())
+                                        saveRoomStates(prefs, roomStates)
                                         roomResetVersion++
-                                        Toast.makeText(context, "Комната сброшена", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Все комнаты сброшены", Toast.LENGTH_SHORT).show()
                                     },
                                     onResetProgress = {
                                         diamondsHundredths = 12000
@@ -1067,7 +868,7 @@ fun LifeQuestApp() {
                                     levelInfo = levelInfo,
                                     streak = streak,
                                     totalCompleted = totalCompleted,
-                                    roomItemsCount = roomItems.size,
+                                    roomItemsCount = totalRoomItemsCount,
                                     focusSessions = focusSessions,
                                     badges = badges,
                                     pinnedBadges = pinnedBadges,
@@ -1163,7 +964,7 @@ fun LifeQuestApp() {
 // ---------------- Общие компоненты ----------------
 
 @Composable
-fun Header(title: String, subtitle: String? = null) {
+internal fun Header(title: String, subtitle: String? = null) {
     val palette = LocalAppPalette.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
         Text(title, fontSize = 27.sp, fontWeight = FontWeight.Bold, color = palette.ink)
@@ -1172,7 +973,7 @@ fun Header(title: String, subtitle: String? = null) {
 }
 
 @Composable
-fun Panel(content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
     val palette = LocalAppPalette.current
     Column(
         Modifier
@@ -1232,7 +1033,6 @@ fun HomeScreen(
             }
         }
 
-        // Недельная полоса календаря (Пн–Вс)
         Panel {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1322,7 +1122,6 @@ fun HomeScreen(
             }
         }
 
-        // Карточка задач на выбранный день
         Panel {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1487,7 +1286,6 @@ fun HomeScreen(
             }
         }
 
-        // Блок быстрого фокуса
         Panel {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1913,7 +1711,6 @@ private fun FocusTimerDialog(
                 Spacer(Modifier.height(12.dp))
 
                 if (isIdle) {
-                    // Сетка 2×3: 10, 15, 20, 30, 45, 60 минут
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         FocusPresetsMinutes.chunked(3).forEach { rowPresets ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1954,7 +1751,6 @@ private fun FocusTimerDialog(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // Своё время в минутах
                     OutlinedTextField(
                         value = customInput,
                         onValueChange = { raw ->
@@ -2007,7 +1803,6 @@ private fun FocusTimerDialog(
 
                 Spacer(Modifier.height(16.dp))
 
-                // Кольцо прогресса и обратный отсчёт
                 Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
                     val trackColor = palette.surfaceSoft
                     Canvas(Modifier.fillMaxSize()) {
@@ -2156,863 +1951,6 @@ private fun FocusTimerDialog(
     }
 }
 
-// ---------------- Чат (заглушка) ----------------
-
-@Composable
-fun ChatScreen() {
-    val palette = LocalAppPalette.current
-    val messages = remember {
-        mutableStateListOf(
-            ChatLine(
-                "Привет! Я буду твоим ИИ-наставником. Пока я здесь как макет чата: подключение настоящей модели добавим позже.",
-                false
-            )
-        )
-    }
-    var input by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().imePadding()) {
-        Header("ИИ-наставник", "Твой личный помощник · пока без подключения модели")
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(messages) { msg ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (msg.user) Arrangement.End else Arrangement.Start
-                ) {
-                    Surface(
-                        color = if (msg.user) palette.surfaceSoft else palette.surface,
-                        shape = RoundedCornerShape(18.dp)
-                    ) {
-                        Text(msg.text, Modifier.widthIn(max = 290.dp).padding(14.dp), color = palette.ink, fontSize = 14.sp)
-                    }
-                }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().background(palette.surface).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(palette.bg)
-                    .padding(horizontal = 15.dp, vertical = 13.dp)
-            ) {
-                if (input.isEmpty()) Text("Напиши сообщение...", color = palette.muted)
-                BasicTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    cursorBrush = SolidColor(palette.accent),
-                    textStyle = androidx.compose.ui.text.TextStyle(color = palette.ink, fontSize = 14.sp)
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            IconButton(onClick = {
-                if (input.isNotBlank()) {
-                    messages.add(ChatLine(input.trim(), true))
-                    messages.add(
-                        ChatLine(
-                            "Сообщение сохранено в макете. Когда подключим ИИ, здесь появятся настоящие ответы.",
-                            false
-                        )
-                    )
-                    input = ""
-                }
-            }) {
-                Icon(Icons.AutoMirrored.Filled.Send, null, tint = palette.accent)
-            }
-        }
-    }
-}
-
-// ---------------- Интерактивная комната (Мир) ----------------
-
-@Composable
-fun WorldScreen(
-    userName: String,
-    diamondsHundredths: Int,
-    items: MutableList<RoomItem>,
-    wallpaperId: String,
-    showHints: Boolean,
-    hapticsEnabled: Boolean,
-    resetVersion: Int,
-    onWallpaperChange: (String) -> Unit,
-    onGalleryItemAdded: () -> Unit,
-    onPersistItems: () -> Unit
-) {
-    val palette = LocalAppPalette.current
-    val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-
-    var selectedId by remember { mutableStateOf<String?>(null) }
-    var locked by remember { mutableStateOf(false) }
-    var showCatalog by remember { mutableStateOf(false) }
-    var showWallpapers by remember { mutableStateOf(false) }
-
-    val bitmapCache = remember { mutableStateMapOf<String, ImageBitmap>() }
-
-    LaunchedEffect(resetVersion) {
-        if (resetVersion > 0) {
-            selectedId = null
-            bitmapCache.clear()
-        }
-    }
-
-    val imageFileNames = items.filter { it.type == "image" }.map { it.value }.distinct()
-    LaunchedEffect(imageFileNames, resetVersion) {
-        imageFileNames.forEach { fileName ->
-            if (!bitmapCache.containsKey(fileName)) {
-                val loaded = withContext(Dispatchers.IO) { loadBitmapFromDir(context, "room_items", fileName) }
-                if (loaded != null) {
-                    bitmapCache[fileName] = loaded
-                }
-            }
-        }
-    }
-
-    val photoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val fileName = withContext(Dispatchers.IO) {
-                    importBitmapToDir(context, uri, "room_items", "item", 600)
-                }
-                if (fileName != null) {
-                    val bmp = withContext(Dispatchers.IO) { loadBitmapFromDir(context, "room_items", fileName) }
-                    if (bmp != null) bitmapCache[fileName] = bmp
-                    val nextZ = (items.maxOfOrNull { it.zIndex } ?: 0) + 1
-                    val jitter = ((items.size % 5) - 2) * 0.04f
-                    val newItem = RoomItem(
-                        id = "img_${UUID.randomUUID().toString().take(8)}",
-                        type = "image",
-                        value = fileName,
-                        label = "Фото-вещь",
-                        xFraction = (0.50f + jitter).coerceIn(0.2f, 0.8f),
-                        yFraction = 0.56f,
-                        scale = 1.0f,
-                        zIndex = nextZ,
-                        frameStyle = 0
-                    )
-                    items.add(newItem)
-                    selectedId = newItem.id
-                    onGalleryItemAdded()
-                    onPersistItems()
-                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    Toast.makeText(context, "Вещь добавлена в комнату", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "Не удалось загрузить картинку", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    val wallpaper = RoomWallpapers.find { it.id == wallpaperId } ?: RoomWallpapers.first()
-    val selectedItem = items.find { it.id == selectedId }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Комната: $userName",
-                    color = palette.ink,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "Вещей: ${items.size} · Баланс: ${formatDiamonds(diamondsHundredths)} 💎",
-                    color = palette.muted,
-                    fontSize = 12.sp
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { showWallpapers = true }) {
-                    Icon(Icons.Default.Wallpaper, contentDescription = "Фон комнаты", tint = palette.accent)
-                }
-                IconButton(onClick = {
-                    locked = !locked
-                    if (locked) selectedId = null
-                    if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                }) {
-                    Icon(
-                        imageVector = if (locked) Icons.Default.Lock else Icons.Default.LockOpen,
-                        contentDescription = if (locked) "Разблокировать" else "Заблокировать",
-                        tint = if (locked) palette.danger else palette.muted
-                    )
-                }
-            }
-        }
-
-        if (showHints && !locked && selectedItem == null) {
-            Text(
-                text = "Перетаскивай предметы пальцем. Нажми на вещь, чтобы менять размер, отразить или удалить.",
-                color = palette.muted,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)
-            )
-        }
-
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .border(1.5.dp, palette.divider, RoundedCornerShape(24.dp))
-        ) {
-            val roomW = constraints.maxWidth.toFloat()
-            val roomH = constraints.maxHeight.toFloat()
-
-            val currentItems by rememberUpdatedState(items)
-            val currentLocked by rememberUpdatedState(locked)
-            val currentOnPersist by rememberUpdatedState(onPersistItems)
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(roomW, roomH) {
-                        detectTapGestures { pos ->
-                            if (currentLocked) return@detectTapGestures
-                            val hit = currentItems
-                                .sortedByDescending { it.zIndex }
-                                .firstOrNull { item ->
-                                    val cx = item.xFraction * roomW
-                                    val cy = item.yFraction * roomH
-                                    val half = maxOf(
-                                        with(density) { roomItemBaseDp(item).dp.toPx() } / 2f,
-                                        with(density) { 28.dp.toPx() }
-                                    )
-                                    abs(pos.x - cx) <= half && abs(pos.y - cy) <= half
-                                }
-                            selectedId = hit?.id
-                        }
-                    }
-                    .pointerInput(roomW, roomH) {
-                        var draggingId: String? = null
-                        detectDragGestures(
-                            onDragStart = { pos ->
-                                if (currentLocked) {
-                                    draggingId = null
-                                    return@detectDragGestures
-                                }
-                                val hit = currentItems
-                                    .sortedByDescending { it.zIndex }
-                                    .firstOrNull { item ->
-                                        val cx = item.xFraction * roomW
-                                        val cy = item.yFraction * roomH
-                                        val half = maxOf(
-                                            with(density) { roomItemBaseDp(item).dp.toPx() } / 2f,
-                                            with(density) { 28.dp.toPx() }
-                                        )
-                                        abs(pos.x - cx) <= half && abs(pos.y - cy) <= half
-                                    }
-                                draggingId = hit?.id
-                                if (hit != null) {
-                                    selectedId = hit.id
-                                }
-                            },
-                            onDrag = { change, dragAmount ->
-                                val id = draggingId ?: return@detectDragGestures
-                                if (roomW <= 0f || roomH <= 0f) return@detectDragGestures
-                                change.consume()
-                                val idx = currentItems.indexOfFirst { it.id == id }
-                                if (idx != -1) {
-                                    val item = currentItems[idx]
-                                    val nx = (item.xFraction + dragAmount.x / roomW).coerceIn(0.05f, 0.95f)
-                                    val ny = (item.yFraction + dragAmount.y / roomH).coerceIn(0.08f, 0.95f)
-                                    currentItems[idx] = item.copy(xFraction = nx, yFraction = ny)
-                                }
-                            },
-                            onDragEnd = {
-                                if (draggingId != null) {
-                                    currentOnPersist()
-                                    draggingId = null
-                                }
-                            },
-                            onDragCancel = {
-                                if (draggingId != null) {
-                                    currentOnPersist()
-                                    draggingId = null
-                                }
-                            }
-                        )
-                    }
-            ) {
-                RoomBackdropCanvas(wallpaper = wallpaper, modifier = Modifier.fillMaxSize())
-
-                items.sortedBy { it.zIndex }.forEach { item ->
-                    val isSelected = item.id == selectedId && !locked
-                    val itemSizeDp = roomItemBaseDp(item).dp
-                    val itemSizePx = with(density) { itemSizeDp.toPx() }
-                    val centerX = (item.xFraction * roomW).roundToInt()
-                    val centerY = (item.yFraction * roomH).roundToInt()
-
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    x = centerX - (itemSizePx / 2f).roundToInt(),
-                                    y = centerY - (itemSizePx / 2f).roundToInt()
-                                )
-                            }
-                            .size(itemSizeDp)
-                            .then(
-                                if (isSelected) {
-                                    Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(palette.accent.copy(alpha = 0.16f))
-                                        .border(2.dp, palette.accent, RoundedCornerShape(14.dp))
-                                } else {
-                                    Modifier
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (item.type == "emoji") {
-                            val emojiFontSp = with(density) { (44.dp * item.scale).toSp() }
-                            Text(
-                                text = item.value,
-                                fontSize = emojiFontSp,
-                                modifier = Modifier.graphicsLayer {
-                                    scaleX = if (item.flipped) -1f else 1f
-                                }
-                            )
-                        } else {
-                            val bmp = bitmapCache[item.value]
-                            val imgModifier = Modifier
-                                .fillMaxSize()
-                                .padding(if (item.frameStyle == 0) 2.dp else 6.dp)
-                                .let { m ->
-                                    when (item.frameStyle) {
-                                        1 -> m
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color.White)
-                                            .border(3.dp, Color.White, RoundedCornerShape(10.dp))
-                                        2 -> m
-                                            .clip(CircleShape)
-                                            .background(Color.White)
-                                            .border(3.dp, Color.White, CircleShape)
-                                        else -> m
-                                    }
-                                }
-                                .graphicsLayer {
-                                    scaleX = if (item.flipped) -1f else 1f
-                                }
-                            if (bmp != null) {
-                                Image(
-                                    bitmap = bmp,
-                                    contentDescription = item.label,
-                                    contentScale = if (item.frameStyle == 0) ContentScale.Fit else ContentScale.Crop,
-                                    modifier = imgModifier
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.AddPhotoAlternate,
-                                    contentDescription = null,
-                                    tint = palette.muted,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (locked) {
-                    Surface(
-                        color = palette.surface.copy(alpha = 0.9f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Lock, null, tint = palette.danger, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Комната закреплена", color = palette.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
-        }
-
-        Surface(
-            color = palette.surface,
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            if (selectedItem != null && !locked) {
-                val idx = items.indexOfFirst { it.id == selectedItem.id }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "${selectedItem.label} · ${(selectedItem.scale * 100).roundToInt()}%",
-                            color = palette.ink,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(
-                            onClick = { selectedId = null },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text("Готово", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ToolChip(Icons.Default.Remove, "Меньше") {
-                            if (idx != -1) {
-                                items[idx] = items[idx].copy(scale = (items[idx].scale - 0.15f).coerceAtLeast(0.5f))
-                                onPersistItems()
-                            }
-                        }
-                        ToolChip(Icons.Default.Add, "Больше") {
-                            if (idx != -1) {
-                                items[idx] = items[idx].copy(scale = (items[idx].scale + 0.15f).coerceAtMost(2.5f))
-                                onPersistItems()
-                            }
-                        }
-                        ToolChip(Icons.Default.Flip, "Отразить") {
-                            if (idx != -1) {
-                                items[idx] = items[idx].copy(flipped = !items[idx].flipped)
-                                onPersistItems()
-                            }
-                        }
-                        ToolChip(Icons.Default.FlipToFront, "Выше") {
-                            if (idx != -1) {
-                                val maxZ = items.maxOfOrNull { it.zIndex } ?: 0
-                                items[idx] = items[idx].copy(zIndex = maxZ + 1)
-                                onPersistItems()
-                            }
-                        }
-                        ToolChip(Icons.Default.FlipToBack, "Ниже") {
-                            if (idx != -1) {
-                                val minZ = items.minOfOrNull { it.zIndex } ?: 0
-                                items[idx] = items[idx].copy(zIndex = minZ - 1)
-                                onPersistItems()
-                            }
-                        }
-                        if (selectedItem.type == "image") {
-                            val frameName = when (selectedItem.frameStyle) {
-                                1 -> "Постер"
-                                2 -> "Круг"
-                                else -> "Без рамки"
-                            }
-                            ToolChip(Icons.Default.CropOriginal, frameName) {
-                                if (idx != -1) {
-                                    items[idx] = items[idx].copy(frameStyle = (items[idx].frameStyle + 1) % 3)
-                                    onPersistItems()
-                                }
-                            }
-                        }
-                        ToolChip(Icons.Default.Delete, "Удалить", tint = palette.danger) {
-                            if (idx != -1) {
-                                val removed = items.removeAt(idx)
-                                if (removed.type == "image") {
-                                    deleteFileFromDir(context, "room_items", removed.value)
-                                    bitmapCache.remove(removed.value)
-                                }
-                                selectedId = null
-                                onPersistItems()
-                            }
-                        }
-                    }
-                }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        modifier = Modifier.weight(1.25f),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp)
-                    ) {
-                        Icon(Icons.Default.AddPhotoAlternate, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Из галереи", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    FilledTonalButton(
-                        onClick = { showCatalog = true },
-                        modifier = Modifier.weight(1.1f),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = palette.surfaceSoft,
-                            contentColor = palette.ink
-                        ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp)
-                    ) {
-                        Icon(Icons.Default.Chair, null, modifier = Modifier.size(18.dp), tint = palette.accent)
-                        Spacer(Modifier.width(5.dp))
-                        Text("Предмет", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    FilledTonalButton(
-                        onClick = { showWallpapers = true },
-                        modifier = Modifier.weight(0.75f),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = palette.surfaceSoft,
-                            contentColor = palette.ink
-                        ),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 11.dp)
-                    ) {
-                        Icon(Icons.Default.Wallpaper, null, modifier = Modifier.size(18.dp), tint = palette.accent)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Фон", fontSize = 12.sp, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-
-    if (showCatalog) {
-        CatalogDialog(
-            onDismiss = { showCatalog = false },
-            onPickProp = { prop ->
-                val nextZ = (items.maxOfOrNull { it.zIndex } ?: 0) + 1
-                val jitter = ((items.size % 5) - 2) * 0.045f
-                val created = RoomItem(
-                    id = "prop_${UUID.randomUUID().toString().take(8)}",
-                    type = "emoji",
-                    value = prop.emoji,
-                    label = prop.label,
-                    xFraction = (0.50f + jitter).coerceIn(0.2f, 0.8f),
-                    yFraction = 0.65f,
-                    scale = 1.25f,
-                    zIndex = nextZ
-                )
-                items.add(created)
-                selectedId = created.id
-                locked = false
-                onPersistItems()
-                showCatalog = false
-            }
-        )
-    }
-
-    if (showWallpapers) {
-        WallpaperDialog(
-            currentId = wallpaperId,
-            onDismiss = { showWallpapers = false },
-            onSelect = { id ->
-                onWallpaperChange(id)
-                showWallpapers = false
-            }
-        )
-    }
-}
-
-@Composable
-private fun RoomBackdropCanvas(wallpaper: RoomWallpaper, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val wallBottom = h * 0.60f
-
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(wallpaper.wallTop, wallpaper.wallBottom),
-                startY = 0f,
-                endY = wallBottom
-            ),
-            topLeft = Offset.Zero,
-            size = Size(w, wallBottom)
-        )
-
-        val winW = w * 0.34f
-        val winH = wallBottom * 0.44f
-        val winLeft = (w - winW) / 2f
-        val winTop = wallBottom * 0.20f
-        val framePad = 8.dp.toPx()
-
-        drawRoundRect(
-            color = wallpaper.windowFrame,
-            topLeft = Offset(winLeft - framePad, winTop - framePad),
-            size = Size(winW + framePad * 2, winH + framePad * 2),
-            cornerRadius = CornerRadius(12.dp.toPx())
-        )
-        drawRoundRect(
-            color = wallpaper.windowSky,
-            topLeft = Offset(winLeft, winTop),
-            size = Size(winW, winH),
-            cornerRadius = CornerRadius(6.dp.toPx())
-        )
-
-        if (wallpaper.isNight) {
-            drawCircle(
-                color = Color(0xFFFFF0B8),
-                radius = winW * 0.12f,
-                center = Offset(winLeft + winW * 0.72f, winTop + winH * 0.28f)
-            )
-            drawCircle(
-                color = wallpaper.windowSky,
-                radius = winW * 0.10f,
-                center = Offset(winLeft + winW * 0.67f, winTop + winH * 0.25f)
-            )
-            val stars = listOf(
-                Offset(winLeft + winW * 0.22f, winTop + winH * 0.24f),
-                Offset(winLeft + winW * 0.36f, winTop + winH * 0.62f),
-                Offset(winLeft + winW * 0.80f, winTop + winH * 0.70f),
-                Offset(winLeft + winW * 0.18f, winTop + winH * 0.74f),
-                Offset(winLeft + winW * 0.56f, winTop + winH * 0.40f)
-            )
-            stars.forEach { pt ->
-                drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 2.dp.toPx(), center = pt)
-            }
-        } else {
-            drawCircle(
-                color = Color.White.copy(alpha = 0.88f),
-                radius = winW * 0.13f,
-                center = Offset(winLeft + winW * 0.30f, winTop + winH * 0.36f)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.88f),
-                radius = winW * 0.16f,
-                center = Offset(winLeft + winW * 0.44f, winTop + winH * 0.34f)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.88f),
-                radius = winW * 0.11f,
-                center = Offset(winLeft + winW * 0.57f, winTop + winH * 0.38f)
-            )
-        }
-
-        val barThickness = 4.dp.toPx()
-        drawRect(
-            color = wallpaper.windowFrame,
-            topLeft = Offset(winLeft + winW / 2f - barThickness / 2f, winTop),
-            size = Size(barThickness, winH)
-        )
-        drawRect(
-            color = wallpaper.windowFrame,
-            topLeft = Offset(winLeft, winTop + winH * 0.52f - barThickness / 2f),
-            size = Size(winW, barThickness)
-        )
-        drawRoundRect(
-            color = wallpaper.windowFrame,
-            topLeft = Offset(winLeft - framePad * 1.6f, winTop + winH + framePad * 0.4f),
-            size = Size(winW + framePad * 3.2f, 9.dp.toPx()),
-            cornerRadius = CornerRadius(4.dp.toPx())
-        )
-
-        val baseH = 12.dp.toPx()
-        drawRect(
-            color = wallpaper.baseboard,
-            topLeft = Offset(0f, wallBottom - baseH),
-            size = Size(w, baseH)
-        )
-
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(wallpaper.floorTop, wallpaper.floorBottom),
-                startY = wallBottom,
-                endY = h
-            ),
-            topLeft = Offset(0f, wallBottom),
-            size = Size(w, h - wallBottom)
-        )
-
-        val lineColor = Color.Black.copy(alpha = if (wallpaper.isNight) 0.18f else 0.08f)
-        listOf(0.18f, 0.38f, 0.62f, 0.84f).forEach { frac ->
-            val y = wallBottom + (h - wallBottom) * frac
-            drawLine(lineColor, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
-        }
-
-        val rugW = w * 0.68f
-        val rugH = (h - wallBottom) * 0.44f
-        val rugLeft = (w - rugW) / 2f
-        val rugTop = wallBottom + (h - wallBottom) * 0.30f
-        drawRoundRect(
-            color = wallpaper.rugOuter,
-            topLeft = Offset(rugLeft, rugTop),
-            size = Size(rugW, rugH),
-            cornerRadius = CornerRadius(24.dp.toPx())
-        )
-        val inset = 10.dp.toPx()
-        drawRoundRect(
-            color = wallpaper.rugInner,
-            topLeft = Offset(rugLeft + inset, rugTop + inset),
-            size = Size((rugW - inset * 2).coerceAtLeast(1f), (rugH - inset * 2).coerceAtLeast(1f)),
-            cornerRadius = CornerRadius(18.dp.toPx())
-        )
-    }
-}
-
-@Composable
-private fun ToolChip(
-    icon: ImageVector,
-    label: String,
-    tint: Color? = null,
-    onClick: () -> Unit
-) {
-    val palette = LocalAppPalette.current
-    val fg = tint ?: palette.ink
-    Surface(
-        onClick = onClick,
-        color = palette.bg,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(label, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun CatalogDialog(
-    onDismiss: () -> Unit,
-    onPickProp: (CatalogProp) -> Unit
-) {
-    val palette = LocalAppPalette.current
-    val categories = listOf("Все", "Мебель", "Декор", "Хобби", "Еда")
-    var selectedCat by remember { mutableStateOf("Все") }
-    val filtered = if (selectedCat == "Все") RoomCatalog else RoomCatalog.filter { it.category == selectedCat }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(color = palette.surface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Каталог предметов", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, null, tint = palette.muted)
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    categories.forEach { cat ->
-                        val active = cat == selectedCat
-                        Surface(
-                            onClick = { selectedCat = cat },
-                            color = if (active) palette.accent else palette.surfaceSoft,
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                cat,
-                                color = if (active) Color.White else palette.ink,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
-                    modifier = Modifier.height(300.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filtered) { prop ->
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(palette.bg)
-                                .clickable { onPickProp(prop) }
-                                .padding(vertical = 10.dp, horizontal = 4.dp)
-                        ) {
-                            Text(prop.emoji, fontSize = 28.sp)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                prop.label,
-                                color = palette.muted,
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WallpaperDialog(
-    currentId: String,
-    onDismiss: () -> Unit,
-    onSelect: (String) -> Unit
-) {
-    val palette = LocalAppPalette.current
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(color = palette.surface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Фон комнаты", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                RoomWallpapers.forEach { wp ->
-                    val active = wp.id == currentId
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (active) palette.surfaceSoft else palette.bg)
-                            .border(
-                                width = if (active) 2.dp else 0.dp,
-                                color = if (active) palette.accent else Color.Transparent,
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .clickable { onSelect(wp.id) }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(Modifier.size(width = 48.dp, height = 34.dp).clip(RoundedCornerShape(8.dp))) {
-                            Box(Modifier.weight(1f).fillMaxHeight().background(wp.wallTop))
-                            Box(Modifier.weight(1f).fillMaxHeight().background(wp.floorTop))
-                            Box(Modifier.weight(0.6f).fillMaxHeight().background(wp.rugOuter))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(wp.name, color = palette.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        if (active) Icon(Icons.Default.Check, null, tint = palette.accent)
-                    }
-                }
-            }
-        }
-    }
-}
-
 // ---------------- Прогресс ----------------
 
 @Composable
@@ -3137,7 +2075,7 @@ private fun MiniStatCard(label: String, value: String, valueColor: Color, modifi
     }
 }
 
-// ---------------- Профиль: обложка, аватар, рамки, био, XP, витрина ----------------
+// ---------------- Профиль ----------------
 
 @Composable
 fun ProfileScreen(
@@ -4111,7 +3049,7 @@ private fun BadgesShowcaseDialog(
     }
 }
 
-// ---------------- Настройки (без фона комнаты) ----------------
+// ---------------- Настройки ----------------
 
 @Composable
 fun SettingsScreen(
@@ -4193,14 +3131,14 @@ fun SettingsScreen(
             Spacer(Modifier.height(6.dp))
             SwitchSettingRow(
                 title = "Подсказки в приложении",
-                subtitle = "Показывать короткие пояснения на главной и в комнате",
+                subtitle = "Показывать короткие пояснения на главной и в мире",
                 checked = showHints,
                 onCheckedChange = onShowHintsChange
             )
             HorizontalDivider(color = palette.divider)
             SwitchSettingRow(
                 title = "Виброотклик",
-                subtitle = "Лёгкая вибрация при отметке задач, таймере и действиях в комнате",
+                subtitle = "Лёгкая вибрация при отметке задач, таймере и действиях в комнатах",
                 checked = hapticsEnabled,
                 onCheckedChange = onHapticsChange
             )
@@ -4216,8 +3154,8 @@ fun SettingsScreen(
                 Icon(Icons.Default.RestartAlt, null, tint = palette.danger, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Сбросить комнату", color = palette.danger, fontWeight = FontWeight.Medium)
-                    Text("Удалит вещи из галереи и вернёт стартовую мебель (профиль не тронет)", color = palette.muted, fontSize = 12.sp)
+                    Text("Сбросить все комнаты", color = palette.danger, fontWeight = FontWeight.Medium)
+                    Text("Удалит вещи из галереи и вернёт стартовую мебель во всех комнатах", color = palette.muted, fontSize = 12.sp)
                 }
             }
             HorizontalDivider(color = palette.divider)
@@ -4238,11 +3176,11 @@ fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Info, null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("LifeQuest 0.4", color = palette.ink, fontWeight = FontWeight.Bold)
+                Text("LifeQuest 0.5", color = palette.ink, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                "Все задачи, опыт, фото профиля, настройки и предметы комнаты хранятся локально на телефоне.",
+                "Все задачи, опыт, фото профиля, чат и комнаты хранятся локально на телефоне.",
                 color = palette.muted,
                 fontSize = 12.sp
             )
@@ -4290,8 +3228,8 @@ fun SettingsScreen(
             containerColor = palette.surface,
             titleContentColor = palette.ink,
             textContentColor = palette.muted,
-            title = { Text("Сбросить комнату?") },
-            text = { Text("Все импортированные из галереи вещи и текущая расстановка будут удалены. Аватарка и обложка профиля останутся.") },
+            title = { Text("Сбросить все комнаты?") },
+            text = { Text("Все импортированные из галереи вещи, стикеры и расстановка в Спальне, Мастерской и Кухне будут сброшены. Профиль останется.") },
             confirmButton = {
                 TextButton(onClick = {
                     onResetRoom()
