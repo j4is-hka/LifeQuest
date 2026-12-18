@@ -1240,11 +1240,3 @@ private fun ToolChip(
         }
     }
 }
-'''
-
-with open("WorldScreen.kt", "w", encoding="utf-8") as f:
-    f.write(world_screen_kt)
-
-print("WorldScreen.kt:", len(world_screen_kt), "chars,", world_screen_kt.count("\n") + 1, "lines")
-print("Braces diff:", world_screen_kt.count("{") - world_screen_kt.count("}"))
-print("Parens diff:", world_screen_kt.count("(") - world_screen_kt.count(")"))
