@@ -1,6 +1,8 @@
-package com.lifequest.app
+world_screen_kt = r'''package com.lifequest.app
 
+import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -33,18 +35,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -62,22 +58,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.LocalTime
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// ---------------- Модели 2D-лофта в стиле Toca Boca ----------------
+// ---------------- Модели 2D-комнаты со спрайтами из assets ----------------
 
 data class RoomItem(
     val id: String,
-    val type: String, // "toca", "image", "note"
-    val value: String,
+    val type: String, // "asset", "image", "note"
+    val value: String, // имя файла в assets/room_props, имя файла из галереи или текст стикера
     val label: String,
     val xFraction: Float,
     val yFraction: Float,
@@ -97,62 +91,7 @@ data class RoomState(
     val items: List<RoomItem>
 )
 
-data class TocaPropDef(
-    val id: String,
-    val label: String,
-    val category: String,
-    val widthDp: Float,
-    val heightDp: Float
-)
-
 private val TocaOutline = Color(0xFF1E1826)
-
-private val TocaCatalog = listOf(
-    // Мебель
-    TocaPropDef("sofa", "Диван", "Мебель", 118f, 68f),
-    TocaPropDef("bed", "Кровать", "Мебель", 116f, 76f),
-    TocaPropDef("armchair", "Кресло", "Мебель", 66f, 66f),
-    TocaPropDef("table", "Столик", "Мебель", 82f, 52f),
-    TocaPropDef("desk", "Стол", "Мебель", 104f, 66f),
-    TocaPropDef("shelf", "Стеллаж", "Мебель", 68f, 96f),
-    TocaPropDef("tv", "ТВ-тумба", "Мебель", 96f, 72f),
-    TocaPropDef("mirror", "Зеркало", "Мебель", 54f, 92f),
-    TocaPropDef("pouf", "Пуфик", "Мебель", 56f, 44f),
-
-    // Свет
-    TocaPropDef("lamp", "Торшер", "Свет", 54f, 96f),
-    TocaPropDef("garland", "Гирлянда", "Свет", 112f, 42f),
-    TocaPropDef("candle", "Свеча", "Свет", 44f, 52f),
-
-    // Декор
-    TocaPropDef("monstera", "Монстера", "Декор", 64f, 82f),
-    TocaPropDef("cactus", "Кактус", "Декор", 48f, 62f),
-    TocaPropDef("clock", "Часы", "Декор", 52f, 52f),
-    TocaPropDef("poster", "Картина", "Декор", 62f, 74f),
-    TocaPropDef("books", "Книги", "Декор", 54f, 44f),
-
-    // Техника и хобби
-    TocaPropDef("laptop", "Ноутбук", "Хобби", 62f, 46f),
-    TocaPropDef("guitar", "Гитара", "Хобби", 48f, 86f),
-
-    // Еда
-    TocaPropDef("mug", "Кофе", "Еда", 42f, 44f),
-    TocaPropDef("cake", "Тортик", "Еда", 50f, 44f),
-
-    // Питомцы
-    TocaPropDef("cat", "Кот", "Питомцы", 58f, 54f),
-    TocaPropDef("dog", "Пёсик", "Питомцы", 62f, 56f),
-    TocaPropDef("bunny", "Зайка", "Питомцы", 50f, 62f)
-)
-
-private val TocaPropMap = TocaCatalog.associateBy { it.id }
-private val LightPropIds = setOf("lamp", "garland", "candle")
-
-private val PetReactions = mapOf(
-    "cat" to listOf("Мур~ ❤️", "Мяу! ✨", "Погладь ещё~"),
-    "dog" to listOf("Гав! ❤️", "Хвост виляет!", "Друг! ✨"),
-    "bunny" to listOf("Прыг-скок! 🥕", "Фыр-фыр ❤️", "Ушки вверх!")
-)
 
 private val NoteColors = listOf(
     0xFFFFF3B0L,
@@ -162,7 +101,7 @@ private val NoteColors = listOf(
     0xFFD4ECFFL
 )
 
-// ---------------- Фигурные формы для фото ----------------
+// ---------------- Фигурные формы для фото из галереи ----------------
 
 private val HeartShape = GenericShape { size, _ ->
     val w = size.width
@@ -201,26 +140,48 @@ private fun frameStyleLabel(style: Int): String = when (style) {
     else -> "Без рамки"
 }
 
+// ---------------- Загрузка ассетов из assets/ ----------------
+
+private fun loadAssetBitmap(context: Context, assetPath: String): ImageBitmap? {
+    return try {
+        context.assets.open(assetPath).use { stream ->
+            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+        }
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+private fun listRoomPropAssets(context: Context): List<String> {
+    return try {
+        context.assets.list("room_props")
+            ?.filter { it.endsWith(".png", ignoreCase = true) || it.endsWith(".webp", ignoreCase = true) }
+            ?.sorted()
+            ?: emptyList()
+    } catch (_: Throwable) {
+        emptyList()
+    }
+}
+
+private fun categoryForAssetFile(fileName: String): String = when {
+    fileName.startsWith("cute_", ignoreCase = true) -> "Милота"
+    fileName.startsWith("study_", ignoreCase = true) -> "Учёба"
+    fileName.startsWith("decor_", ignoreCase = true) -> "Декор"
+    else -> "Другое"
+}
+
 // ---------------- Стартовое состояние и сохранение ----------------
 
 private const val LOFT_ROOM_ID = "bedroom"
 
-internal fun defaultRoomItemsFor(roomId: String = LOFT_ROOM_ID): List<RoomItem> = listOf(
-    RoomItem("tc_garland", "toca", "garland", "Гирлянда", 0.40f, 0.20f, scale = 1.15f, zIndex = 1),
-    RoomItem("tc_monstera", "toca", "monstera", "Монстера", 0.14f, 0.66f, scale = 1.05f, zIndex = 2),
-    RoomItem("tc_sofa", "toca", "sofa", "Диван", 0.44f, 0.68f, scale = 1.15f, zIndex = 3),
-    RoomItem("tc_lamp", "toca", "lamp", "Торшер", 0.76f, 0.61f, scale = 1.05f, zIndex = 4),
-    RoomItem("tc_table", "toca", "table", "Столик", 0.46f, 0.84f, scale = 1.0f, zIndex = 5),
-    RoomItem("tc_mug", "toca", "mug", "Кофе", 0.49f, 0.77f, scale = 0.75f, zIndex = 6),
-    RoomItem("tc_cat", "toca", "cat", "Кот", 0.69f, 0.83f, scale = 0.92f, zIndex = 7)
-)
+internal fun defaultRoomItemsFor(roomId: String = LOFT_ROOM_ID): List<RoomItem> = emptyList()
 
 internal fun defaultRoomStates(): Map<String, RoomState> = mapOf(
     LOFT_ROOM_ID to RoomState(
         id = LOFT_ROOM_ID,
-        wallpaperId = "dark_loft",
+        wallpaperId = "custom_asset_bg",
         lightsDimmed = false,
-        items = defaultRoomItemsFor(LOFT_ROOM_ID)
+        items = emptyList()
     )
 )
 
@@ -241,18 +202,18 @@ private fun roomItemToJson(item: RoomItem): JSONObject = JSONObject().apply {
 }
 
 private fun roomItemFromJson(obj: JSONObject, fallbackZ: Int): RoomItem? {
-    val type = obj.optString("type", "toca")
+    val type = obj.optString("type", "asset")
+    if (type !in setOf("asset", "image", "note")) return null
     val value = obj.optString("value", "")
-    if (type == "toca" && value !in TocaPropMap) return null
-    if (type !in setOf("toca", "image", "note")) return null
+    if (value.isBlank() && type != "note") return null
     return RoomItem(
         id = obj.optString("id", UUID.randomUUID().toString().take(8)),
         type = type,
         value = value,
-        label = obj.optString("label", "Предмет"),
+        label = obj.optString("label", "Вещь"),
         xFraction = obj.optDouble("x", 0.5).toFloat().coerceIn(0.05f, 0.95f),
         yFraction = obj.optDouble("y", 0.65).toFloat().coerceIn(0.06f, 0.95f),
-        scale = obj.optDouble("scale", 1.0).toFloat().coerceIn(0.45f, 2.5f),
+        scale = obj.optDouble("scale", 1.0).toFloat().coerceIn(0.35f, 2.8f),
         rotation = obj.optDouble("rot", 0.0).toFloat(),
         flipped = obj.optBoolean("flipped", false),
         zIndex = obj.optInt("z", fallbackZ),
@@ -269,11 +230,11 @@ internal fun saveRoomStates(prefs: SharedPreferences, states: Map<String, RoomSt
     val arr = JSONArray()
     loft.items.forEach { arr.put(roomItemToJson(it)) }
     roomObj.put("items", arr)
-    prefs.edit().putString("room_toca_loft_json", roomObj.toString()).apply()
+    prefs.edit().putString("room_assets_2d_json", roomObj.toString()).apply()
 }
 
 internal fun loadRoomStates(prefs: SharedPreferences): Map<String, RoomState> {
-    val raw = prefs.getString("room_toca_loft_json", null)
+    val raw = prefs.getString("room_assets_2d_json", null)
     if (raw == null) {
         val defaults = defaultRoomStates()
         saveRoomStates(prefs, defaults)
@@ -289,26 +250,19 @@ internal fun loadRoomStates(prefs: SharedPreferences): Map<String, RoomState> {
                 roomItemFromJson(arr.getJSONObject(i), i)?.let { list.add(it) }
             }
         }
-        mapOf(LOFT_ROOM_ID to RoomState(LOFT_ROOM_ID, "dark_loft", dimmed, list))
+        mapOf(LOFT_ROOM_ID to RoomState(LOFT_ROOM_ID, "custom_asset_bg", dimmed, list))
     } catch (_: Exception) {
         defaultRoomStates()
     }
 }
 
-private fun itemDimensionsDp(item: RoomItem): Pair<Float, Float> = when (item.type) {
-    "toca" -> {
-        val def = TocaPropMap[item.value]
-        if (def != null) (def.widthDp * item.scale) to (def.heightDp * item.scale)
-        else (60f * item.scale) to (60f * item.scale)
-    }
-    "image" -> {
-        val s = if (item.frameStyle == 6) 104f * item.scale else 92f * item.scale
-        s to s
-    }
-    else -> (86f * item.scale) to (86f * item.scale)
+private fun roomItemBaseDp(item: RoomItem): Float = when (item.type) {
+    "asset" -> 76f * item.scale
+    "image" -> if (item.frameStyle == 6) 104f * item.scale else 92f * item.scale
+    else -> 86f * item.scale
 }
 
-// ---------------- Экран 2D-лофта в стиле Toca Boca ----------------
+// ---------------- Экран комнаты ----------------
 
 @Composable
 fun WorldScreen(
@@ -332,7 +286,7 @@ fun WorldScreen(
     val scope = rememberCoroutineScope()
 
     val currentRoom = roomStates[LOFT_ROOM_ID]
-        ?: RoomState(LOFT_ROOM_ID, "dark_loft", false, defaultRoomItemsFor(LOFT_ROOM_ID))
+        ?: RoomState(LOFT_ROOM_ID, "custom_asset_bg", false, emptyList())
     val items = currentRoom.items
 
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -342,32 +296,42 @@ fun WorldScreen(
     var editingNoteItem by remember { mutableStateOf<RoomItem?>(null) }
     var editingCaptionItem by remember { mutableStateOf<RoomItem?>(null) }
 
-    var petBubble by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var petBubbleTick by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(petBubbleTick) {
-        if (petBubble != null) {
-            delay(1800L)
-            petBubble = null
-        }
+    // Фон комнаты из assets/room_bg.png
+    var roomBgBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(Unit) {
+        roomBgBitmap = withContext(Dispatchers.IO) { loadAssetBitmap(context, "room_bg.png") }
     }
 
-    val bitmapCache = remember { mutableStateMapOf<String, ImageBitmap>() }
+    // Список всех PNG-вещей в assets/room_props/
+    val availableAssets = remember { listRoomPropAssets(context) }
+
+    // Кэши картинок (из галереи и из assets/room_props/)
+    val galleryBitmapCache = remember { mutableStateMapOf<String, ImageBitmap>() }
+    val assetBitmapCache = remember { mutableStateMapOf<String, ImageBitmap>() }
 
     LaunchedEffect(resetVersion) {
         if (resetVersion > 0) {
             selectedId = null
-            petBubble = null
-            bitmapCache.clear()
+            galleryBitmapCache.clear()
         }
     }
 
-    val allImageNames = items.filter { it.type == "image" }.map { it.value }.distinct()
-    LaunchedEffect(allImageNames, resetVersion) {
-        allImageNames.forEach { fileName ->
-            if (!bitmapCache.containsKey(fileName)) {
+    val usedGalleryFiles = items.filter { it.type == "image" }.map { it.value }.distinct()
+    LaunchedEffect(usedGalleryFiles, resetVersion) {
+        usedGalleryFiles.forEach { fileName ->
+            if (!galleryBitmapCache.containsKey(fileName)) {
                 val loaded = withContext(Dispatchers.IO) { loadBitmapFromDir(context, "room_items", fileName) }
-                if (loaded != null) bitmapCache[fileName] = loaded
+                if (loaded != null) galleryBitmapCache[fileName] = loaded
+            }
+        }
+    }
+
+    val usedAssetFiles = items.filter { it.type == "asset" }.map { it.value }.distinct()
+    LaunchedEffect(usedAssetFiles) {
+        usedAssetFiles.forEach { fileName ->
+            if (!assetBitmapCache.containsKey(fileName)) {
+                val loaded = withContext(Dispatchers.IO) { loadAssetBitmap(context, "room_props/$fileName") }
+                if (loaded != null) assetBitmapCache[fileName] = loaded
             }
         }
     }
@@ -388,7 +352,7 @@ fun WorldScreen(
                 }
                 if (fileName != null) {
                     val bmp = withContext(Dispatchers.IO) { loadBitmapFromDir(context, "room_items", fileName) }
-                    if (bmp != null) bitmapCache[fileName] = bmp
+                    if (bmp != null) galleryBitmapCache[fileName] = bmp
                     val nextZ = (items.maxOfOrNull { it.zIndex } ?: 0) + 1
                     val jitter = ((items.size % 5) - 2) * 0.04f
                     val newItem = RoomItem(
@@ -407,7 +371,7 @@ fun WorldScreen(
                     locked = false
                     onGalleryItemAdded()
                     if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    Toast.makeText(context, "Вещь добавлена в лофт", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Вещь добавлена в комнату", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(context, "Не удалось загрузить картинку", Toast.LENGTH_SHORT).show()
                 }
@@ -416,7 +380,6 @@ fun WorldScreen(
     }
 
     val selectedItem = items.find { it.id == selectedId }
-    val currentHour = remember { LocalTime.now().hour }
 
     Column(Modifier.fillMaxSize()) {
         // Шапка
@@ -427,7 +390,7 @@ fun WorldScreen(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Лофт: $userName",
+                    "Комната: $userName",
                     color = palette.ink,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
@@ -443,24 +406,6 @@ fun WorldScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = {
-                        onToggleLiveWindow(!liveWindowEnabled)
-                        Toast.makeText(
-                            context,
-                            if (!liveWindowEnabled) "Живое небо включено" else "Ночной вид за окном",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    },
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Icon(
-                        imageVector = if (liveWindowEnabled) Icons.Default.WbSunny else Icons.Default.NightsStay,
-                        contentDescription = "Живое небо",
-                        tint = if (liveWindowEnabled) palette.accent else palette.muted,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                IconButton(
-                    onClick = {
                         updateCurrentRoom({ it.copy(lightsDimmed = !it.lightsDimmed) })
                         if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     },
@@ -468,7 +413,7 @@ fun WorldScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lightbulb,
-                        contentDescription = "Свет",
+                        contentDescription = "Вечерний свет",
                         tint = if (currentRoom.lightsDimmed) Color(0xFFFFD56B) else palette.muted,
                         modifier = Modifier.size(20.dp)
                     )
@@ -493,14 +438,14 @@ fun WorldScreen(
 
         if (showHints && !locked && selectedItem == null) {
             Text(
-                text = "1 палец — двигать · 2 пальца — масштаб и поворот · тап по лампе/питомцу — интерактив.",
+                text = "1 палец — двигать · 2 пальца — масштаб и поворот · кнопки «Выше/Ниже» меняют слои.",
                 color = palette.muted,
                 fontSize = 10.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
             )
         }
 
-        // Горизонтальная 2D-сцена 4:3 в стиле Toca Boca (Тёмный лофт)
+        // Горизонтальная 2D-сцена 4:3
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -516,18 +461,18 @@ fun WorldScreen(
             val latestItems by rememberUpdatedState(items)
             val latestLocked by rememberUpdatedState(locked)
             val latestSelectedId by rememberUpdatedState(selectedId)
-            val latestHapticsEnabled by rememberUpdatedState(hapticsEnabled)
 
             fun hitTest(pos: Offset): RoomItem? {
                 return latestItems
                     .sortedByDescending { it.zIndex }
                     .firstOrNull { item ->
-                        val (wDp, hDp) = itemDimensionsDp(item)
                         val cx = item.xFraction * roomWPx
                         val cy = item.yFraction * roomHPx
-                        val halfW = maxOf(with(density) { wDp.dp.toPx() } / 2f, with(density) { 26.dp.toPx() })
-                        val halfH = maxOf(with(density) { hDp.dp.toPx() } / 2f, with(density) { 26.dp.toPx() })
-                        abs(pos.x - cx) <= halfW && abs(pos.y - cy) <= halfH
+                        val half = maxOf(
+                            with(density) { roomItemBaseDp(item).dp.toPx() } / 2f,
+                            with(density) { 26.dp.toPx() }
+                        )
+                        abs(pos.x - cx) <= half && abs(pos.y - cy) <= half
                     }
             }
 
@@ -536,6 +481,7 @@ fun WorldScreen(
                     .size(width = targetW, height = targetH)
                     .clip(RoundedCornerShape(22.dp))
                     .border(2.dp, TocaOutline, RoundedCornerShape(22.dp))
+                    .background(Color(0xFF282334))
                     .pointerInput(roomWPx, roomHPx) {
                         awaitEachGesture {
                             val firstDown = awaitFirstDown(requireUnconsumed = false)
@@ -569,7 +515,7 @@ fun WorldScreen(
                                                     list[idx] = it.copy(
                                                         xFraction = (it.xFraction + pan.x / roomWPx).coerceIn(0.05f, 0.95f),
                                                         yFraction = (it.yFraction + pan.y / roomHPx).coerceIn(0.06f, 0.95f),
-                                                        scale = (it.scale * zoom).coerceIn(0.45f, 2.5f),
+                                                        scale = (it.scale * zoom).coerceIn(0.35f, 2.8f),
                                                         rotation = (it.rotation + rot) % 360f
                                                     )
                                                 }
@@ -607,40 +553,37 @@ fun WorldScreen(
 
                             if (moved) {
                                 onPersistRooms()
-                            } else {
-                                val tapped = hitOnDown
-                                if (tapped != null) {
-                                    if (tapped.type == "toca" && tapped.value in LightPropIds) {
-                                        updateCurrentRoom({ it.copy(lightsDimmed = !it.lightsDimmed) })
-                                        if (latestHapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    } else if (tapped.type == "toca" && tapped.value in PetReactions) {
-                                        val list = PetReactions[tapped.value]!!
-                                        val msg = list[petBubbleTick % list.size]
-                                        petBubble = tapped.id to msg
-                                        petBubbleTick++
-                                        if (latestHapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    }
-                                    if (!latestLocked) selectedId = tapped.id
-                                } else if (!latestLocked) {
-                                    selectedId = null
-                                }
+                            } else if (!latestLocked) {
+                                selectedId = hitOnDown?.id
                             }
                         }
                     }
             ) {
-                // Фон: Тёмный лофт в контурной рисовке Toca Boca
-                TocaDarkLoftBackdrop(
-                    liveWindow = liveWindowEnabled,
-                    hourOfDay = currentHour,
-                    modifier = Modifier.fillMaxSize()
-                )
+                // Фон комнаты из assets/room_bg.png
+                if (roomBgBitmap != null) {
+                    Image(
+                        bitmap = roomBgBitmap!!,
+                        contentDescription = "Комната",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            "Загрузи room_bg.png в app/src/main/assets/",
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
 
                 // Предметы по слоям (zIndex)
                 items.sortedBy { it.zIndex }.forEach { item ->
                     val isSelected = item.id == selectedId && !locked
-                    val (wDp, hDp) = itemDimensionsDp(item)
-                    val wPx = with(density) { wDp.dp.toPx() }
-                    val hPx = with(density) { hDp.dp.toPx() }
+                    val itemSizeDp = roomItemBaseDp(item).dp
+                    val itemSizePx = with(density) { itemSizeDp.toPx() }
                     val centerX = (item.xFraction * roomWPx).roundToInt()
                     val centerY = (item.yFraction * roomHPx).roundToInt()
 
@@ -648,11 +591,11 @@ fun WorldScreen(
                         modifier = Modifier
                             .offset {
                                 IntOffset(
-                                    x = centerX - (wPx / 2f).roundToInt(),
-                                    y = centerY - (hPx / 2f).roundToInt()
+                                    x = centerX - (itemSizePx / 2f).roundToInt(),
+                                    y = centerY - (itemSizePx / 2f).roundToInt()
                                 )
                             }
-                            .size(width = wDp.dp, height = hDp.dp)
+                            .size(itemSizeDp)
                             .graphicsLayer { rotationZ = item.rotation }
                             .then(
                                 if (isSelected) {
@@ -667,15 +610,19 @@ fun WorldScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         when (item.type) {
-                            "toca" -> {
-                                TocaPropCanvas(
-                                    propId = item.value,
-                                    lightsDimmed = currentRoom.lightsDimmed,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(2.dp)
-                                        .graphicsLayer { scaleX = if (item.flipped) -1f else 1f }
-                                )
+                            "asset" -> {
+                                val bmp = assetBitmapCache[item.value]
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = item.label,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(2.dp)
+                                            .graphicsLayer { scaleX = if (item.flipped) -1f else 1f }
+                                    )
+                                }
                             }
 
                             "note" -> {
@@ -701,7 +648,7 @@ fun WorldScreen(
                             }
 
                             else -> {
-                                val bmp = bitmapCache[item.value]
+                                val bmp = galleryBitmapCache[item.value]
                                 if (item.frameStyle == 6) {
                                     Surface(
                                         color = Color(0xFFFFFCF7),
@@ -785,60 +732,21 @@ fun WorldScreen(
                             }
                         }
                     }
-
-                    if (petBubble?.first == item.id) {
-                        Surface(
-                            color = Color(0xFFFFFCF7),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(2.dp, TocaOutline),
-                            modifier = Modifier.offset {
-                                IntOffset(
-                                    x = (centerX - with(density) { 40.dp.toPx() }.roundToInt()).coerceIn(8, (roomWPx - 120).toInt().coerceAtLeast(8)),
-                                    y = (centerY - (hPx / 2f).roundToInt() - with(density) { 28.dp.toPx() }.roundToInt()).coerceAtLeast(8)
-                                )
-                            }
-                        ) {
-                            Text(
-                                text = petBubble!!.second,
-                                color = TocaOutline,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
                 }
 
-                // Вечерний свет и тёплое свечение
+                // Вечерний уютный свет
                 if (currentRoom.lightsDimmed) {
-                    val lightPositions = items.filter { it.type == "toca" && it.value in LightPropIds }
                     Canvas(Modifier.fillMaxSize()) {
-                        drawRect(Color(0xFF0A0714).copy(alpha = 0.44f))
-                        if (lightPositions.isEmpty()) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFFFFE599).copy(alpha = 0.28f), Color.Transparent),
-                                    center = Offset(size.width * 0.5f, size.height * 0.30f),
-                                    radius = size.width * 0.45f
-                                ),
-                                radius = size.width * 0.45f,
-                                center = Offset(size.width * 0.5f, size.height * 0.30f)
-                            )
-                        } else {
-                            lightPositions.forEach { lp ->
-                                val c = Offset(lp.xFraction * size.width, lp.yFraction * size.height)
-                                val r = (95.dp.toPx() * lp.scale).coerceIn(65f, size.width * 0.55f)
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(Color(0xFFFFE49E).copy(alpha = 0.45f), Color.Transparent),
-                                        center = c,
-                                        radius = r
-                                    ),
-                                    radius = r,
-                                    center = c
-                                )
-                            }
-                        }
+                        drawRect(Color(0xFF0E091A).copy(alpha = 0.40f))
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFFFFE599).copy(alpha = 0.24f), Color.Transparent),
+                                center = Offset(size.width * 0.5f, size.height * 0.35f),
+                                radius = size.width * 0.50f
+                            ),
+                            radius = size.width * 0.50f,
+                            center = Offset(size.width * 0.5f, size.height * 0.35f)
+                        )
                     }
                 }
 
@@ -908,10 +816,10 @@ fun WorldScreen(
                         }
 
                         ToolChip(Icons.Default.Remove, "Меньше") {
-                            mutateSelected { it.copy(scale = (it.scale - 0.15f).coerceAtLeast(0.45f)) }
+                            mutateSelected { it.copy(scale = (it.scale - 0.15f).coerceAtLeast(0.35f)) }
                         }
                         ToolChip(Icons.Default.Add, "Больше") {
-                            mutateSelected { it.copy(scale = (it.scale + 0.15f).coerceAtMost(2.5f)) }
+                            mutateSelected { it.copy(scale = (it.scale + 0.15f).coerceAtMost(2.8f)) }
                         }
                         ToolChip(Icons.Default.RotateRight, "+15°") {
                             mutateSelected { it.copy(rotation = (it.rotation + 15f) % 360f) }
@@ -958,7 +866,7 @@ fun WorldScreen(
                                     val removed = list.removeAt(idx)
                                     if (removed.type == "image") {
                                         deleteFileFromDir(context, "room_items", removed.value)
-                                        bitmapCache.remove(removed.value)
+                                        galleryBitmapCache.remove(removed.value)
                                     }
                                 }
                                 state.copy(items = list)
@@ -973,23 +881,23 @@ fun WorldScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
+                        onClick = { showCatalog = true },
+                        modifier = Modifier.weight(1.25f),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                    ) {
+                        Icon(Icons.Default.Chair, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Вещи (${availableAssets.size})", fontSize = 11.sp, maxLines = 1)
+                    }
+                    FilledTonalButton(
                         onClick = {
                             photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
-                        modifier = Modifier.weight(1.15f),
-                        shape = RoundedCornerShape(13.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                    ) {
-                        Icon(Icons.Default.AddPhotoAlternate, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Галерея", fontSize = 11.sp, maxLines = 1)
-                    }
-                    FilledTonalButton(
-                        onClick = { showCatalog = true },
-                        modifier = Modifier.weight(1.05f),
+                        modifier = Modifier.weight(1.0f),
                         shape = RoundedCornerShape(13.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = palette.surfaceSoft,
@@ -997,9 +905,9 @@ fun WorldScreen(
                         ),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                     ) {
-                        Icon(Icons.Default.Chair, null, modifier = Modifier.size(16.dp), tint = palette.accent)
+                        Icon(Icons.Default.AddPhotoAlternate, null, modifier = Modifier.size(16.dp), tint = palette.accent)
                         Spacer(Modifier.width(5.dp))
-                        Text("Вещи", fontSize = 11.sp, maxLines = 1)
+                        Text("Галерея", fontSize = 11.sp, maxLines = 1)
                     }
                     FilledTonalButton(
                         onClick = {
@@ -1024,18 +932,20 @@ fun WorldScreen(
     }
 
     if (showCatalog) {
-        CatalogDialog(
+        AssetCatalogDialog(
+            assetFiles = availableAssets,
+            bitmapCache = assetBitmapCache,
             onDismiss = { showCatalog = false },
-            onPickProp = { prop ->
+            onPickAsset = { fileName ->
                 val nextZ = (items.maxOfOrNull { it.zIndex } ?: 0) + 1
                 val jitter = ((items.size % 5) - 2) * 0.045f
                 val created = RoomItem(
-                    id = "tc_${UUID.randomUUID().toString().take(8)}",
-                    type = "toca",
-                    value = prop.id,
-                    label = prop.label,
+                    id = "ast_${UUID.randomUUID().toString().take(8)}",
+                    type = "asset",
+                    value = fileName,
+                    label = categoryForAssetFile(fileName),
                     xFraction = (0.50f + jitter).coerceIn(0.2f, 0.8f),
-                    yFraction = if (prop.id == "garland" || prop.id == "clock" || prop.id == "poster") 0.30f else 0.72f,
+                    yFraction = 0.68f,
                     scale = 1.0f,
                     zIndex = nextZ
                 )
@@ -1124,563 +1034,110 @@ fun WorldScreen(
     }
 }
 
-// ---------------- Фон: Тёмный лофт в стиле Toca Boca ----------------
-
-private fun DrawScope.tocaRoundRect(
-    color: Color,
-    topLeft: Offset,
-    size: Size,
-    radius: Float,
-    strokeW: Float = 2.2f
-) {
-    drawRoundRect(color = color, topLeft = topLeft, size = size, cornerRadius = CornerRadius(radius))
-    drawRoundRect(
-        color = TocaOutline,
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = CornerRadius(radius),
-        style = Stroke(width = strokeW.dp.toPx(), join = StrokeJoin.Round)
-    )
-}
-
-@Composable
-private fun TocaDarkLoftBackdrop(
-    liveWindow: Boolean,
-    hourOfDay: Int,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val ceilingH = h * 0.13f
-        val wallBottom = h * 0.67f
-        val strokePx = 2.2.dp.toPx()
-
-        val skyPhase = when {
-            !liveWindow -> "night"
-            hourOfDay in 5..10 -> "morning"
-            hourOfDay in 11..16 -> "day"
-            hourOfDay in 17..20 -> "sunset"
-            else -> "night"
-        }
-
-        val skyColors = when (skyPhase) {
-            "morning" -> listOf(Color(0xFF9CD4FA), Color(0xFFFFDFC4))
-            "day" -> listOf(Color(0xFF8CCCF7), Color(0xFFDFF2FF))
-            "sunset" -> listOf(Color(0xFFE6837A), Color(0xFFF7B886), Color(0xFFFFE5A8))
-            else -> listOf(Color(0xFF1A1F3C), Color(0xFF2B2F54), Color(0xFF3A3966))
-        }
-
-        // Стена тёмного лофта
-        drawRect(Color(0xFF332C40), Offset.Zero, Size(w, wallBottom))
-
-        // Лёгкие декоративные кирпичики на стене (в стиле Toca Boca)
-        val brickColor = Color(0xFF2B2537)
-        listOf(
-            Offset(0.03f, 0.24f), Offset(0.05f, 0.30f), Offset(0.02f, 0.48f),
-            Offset(0.76f, 0.22f), Offset(0.84f, 0.27f), Offset(0.80f, 0.50f), Offset(0.90f, 0.44f)
-        ).forEach { b ->
-            drawRoundRect(
-                color = brickColor,
-                topLeft = Offset(w * b.x, h * b.y),
-                size = Size(w * 0.065f, h * 0.032f),
-                cornerRadius = CornerRadius(3.dp.toPx())
-            )
-        }
-
-        // Потолочная деревянная балка с контуром
-        drawRect(Color(0xFF4A3832), Offset.Zero, Size(w, ceilingH))
-        drawRect(Color(0xFF5D4840), Offset(0f, 0f), Size(w, ceilingH * 0.38f))
-        drawLine(TocaOutline, Offset(0f, ceilingH), Offset(w, ceilingH), strokeWidth = strokePx)
-
-        // Точечные светильники в потолке
-        listOf(0.22f, 0.50f, 0.78f).forEach { lx ->
-            val cx = w * lx
-            drawOval(
-                color = Color(0xFFFFE7A8),
-                topLeft = Offset(cx - 10.dp.toPx(), ceilingH - 5.dp.toPx()),
-                size = Size(20.dp.toPx(), 7.dp.toPx())
-            )
-            drawOval(
-                color = TocaOutline,
-                topLeft = Offset(cx - 10.dp.toPx(), ceilingH - 5.dp.toPx()),
-                size = Size(20.dp.toPx(), 7.dp.toPx()),
-                style = Stroke(width = 1.6.dp.toPx())
-            )
-        }
-
-        // Панорамное лофт-окно с толстыми скруглёнными рамами
-        val winLeft = w * 0.09f
-        val winRight = w * 0.71f
-        val winTop = ceilingH + 10.dp.toPx()
-        val winBottom = wallBottom - 10.dp.toPx()
-        val winW = winRight - winLeft
-        val winH = winBottom - winTop
-
-        drawRoundRect(
-            brush = Brush.verticalGradient(skyColors, startY = winTop, endY = winBottom),
-            topLeft = Offset(winLeft, winTop),
-            size = Size(winW, winH),
-            cornerRadius = CornerRadius(10.dp.toPx())
-        )
-
-        // Облачка или луна со звёздами за окном
-        if (skyPhase == "night") {
-            drawCircle(Color(0xFFFFF0B8), 11.dp.toPx(), Offset(winLeft + winW * 0.80f, winTop + winH * 0.24f))
-            drawCircle(Color(0xFF23284A), 9.dp.toPx(), Offset(winLeft + winW * 0.77f, winTop + winH * 0.21f))
-            listOf(0.18f to 0.22f, 0.35f to 0.16f, 0.56f to 0.28f, 0.68f to 0.15f).forEach { (sx, sy) ->
-                drawCircle(Color(0xFFFFF6D6), 2.2.dp.toPx(), Offset(winLeft + winW * sx, winTop + winH * sy))
-            }
-        } else {
-            val cloudCol = Color.White.copy(alpha = 0.85f)
-            drawCircle(cloudCol, 12.dp.toPx(), Offset(winLeft + winW * 0.26f, winTop + winH * 0.28f))
-            drawCircle(cloudCol, 15.dp.toPx(), Offset(winLeft + winW * 0.34f, winTop + winH * 0.25f))
-            drawCircle(cloudCol, 11.dp.toPx(), Offset(winLeft + winW * 0.42f, winTop + winH * 0.29f))
-        }
-
-        // Мультяшные домики-силуэты за окном с тёплыми окошками
-        val bCol1 = Color(0xFF23253D)
-        val bCol2 = Color(0xFF1A1B2E)
-        val bSpecs = listOf(
-            Rect(winLeft + winW * 0.04f, winTop + winH * 0.52f, winLeft + winW * 0.24f, winBottom),
-            Rect(winLeft + winW * 0.21f, winTop + winH * 0.38f, winLeft + winW * 0.46f, winBottom),
-            Rect(winLeft + winW * 0.43f, winTop + winH * 0.56f, winLeft + winW * 0.68f, winBottom),
-            Rect(winLeft + winW * 0.65f, winTop + winH * 0.44f, winLeft + winW * 0.94f, winBottom)
-        )
-        bSpecs.forEachIndexed { idx, rect ->
-            drawRoundRect(
-                color = if (idx % 2 == 0) bCol1 else bCol2,
-                topLeft = rect.topLeft,
-                size = rect.size,
-                cornerRadius = CornerRadius(4.dp.toPx())
-            )
-            drawRoundRect(
-                color = TocaOutline,
-                topLeft = rect.topLeft,
-                size = rect.size,
-                cornerRadius = CornerRadius(4.dp.toPx()),
-                style = Stroke(width = 1.6.dp.toPx())
-            )
-            // Светящиеся квадратные окошки
-            val winGlow = Color(0xFFFFDF8E).copy(alpha = if (skyPhase == "night") 0.85f else 0.4f)
-            val cw = rect.width / 3.5f
-            for (r in 0..1) {
-                for (c in 0..1) {
-                    drawRoundRect(
-                        color = winGlow,
-                        topLeft = Offset(rect.left + cw * (0.6f + c * 1.3f), rect.top + 10.dp.toPx() + r * 14.dp.toPx()),
-                        size = Size(cw * 0.7f, 8.dp.toPx()),
-                        cornerRadius = CornerRadius(2.dp.toPx())
-                    )
-                }
-            }
-        }
-
-        // Переплёт окна (лофт-рама)
-        val frameThick = 5.dp.toPx()
-        for (i in 1 until 4) {
-            val mx = winLeft + winW * (i / 4f)
-            drawRect(Color(0xFF231E2D), Offset(mx - frameThick / 2f, winTop), Size(frameThick, winH))
-            drawRect(TocaOutline, Offset(mx - frameThick / 2f, winTop), Size(frameThick, winH), style = Stroke(width = 1.4.dp.toPx()))
-        }
-        drawRect(Color(0xFF231E2D), Offset(winLeft, winTop + winH * 0.28f), Size(winW, frameThick))
-        drawRect(TocaOutline, Offset(winLeft, winTop + winH * 0.28f), Size(winW, frameThick), style = Stroke(width = 1.4.dp.toPx()))
-
-        // Внешняя рамка окна
-        drawRoundRect(
-            color = TocaOutline,
-            topLeft = Offset(winLeft, winTop),
-            size = Size(winW, winH),
-            cornerRadius = CornerRadius(10.dp.toPx()),
-            style = Stroke(width = 3.dp.toPx(), join = StrokeJoin.Round)
-        )
-
-        // Подоконник
-        tocaRoundRect(
-            color = Color(0xFF5D4840),
-            topLeft = Offset(winLeft - 6.dp.toPx(), winBottom - 2.dp.toPx()),
-            size = Size(winW + 12.dp.toPx(), 10.dp.toPx()),
-            radius = 4.dp.toPx()
-        )
-
-        // Встроенные настенные полки справа
-        val shelfLeft = winRight + 14.dp.toPx()
-        val shelfW = w - shelfLeft - 12.dp.toPx()
-        if (shelfW > 28f) {
-            listOf(0.32f, 0.48f).forEach { syFrac ->
-                val sy = h * syFrac
-                tocaRoundRect(
-                    color = Color(0xFF6B5246),
-                    topLeft = Offset(shelfLeft, sy),
-                    size = Size(shelfW, 8.dp.toPx()),
-                    radius = 4.dp.toPx()
-                )
-            }
-            // Маленькие книжки на верхней полке
-            val topY = h * 0.32f
-            tocaRoundRect(Color(0xFF8E7CC3), Offset(shelfLeft + 8.dp.toPx(), topY - 18.dp.toPx()), Size(9.dp.toPx(), 18.dp.toPx()), 2.dp.toPx(), 1.6f)
-            tocaRoundRect(Color(0xFFD98A9C), Offset(shelfLeft + 18.dp.toPx(), topY - 15.dp.toPx()), Size(8.dp.toPx(), 15.dp.toPx()), 2.dp.toPx(), 1.6f)
-            tocaRoundRect(Color(0xFF7CB89E), Offset(shelfLeft + 27.dp.toPx(), topY - 20.dp.toPx()), Size(9.dp.toPx(), 20.dp.toPx()), 2.dp.toPx(), 1.6f)
-        }
-
-        // Плинтус
-        drawRect(Color(0xFF4A3A35), Offset(0f, wallBottom - 9.dp.toPx()), Size(w, 9.dp.toPx()))
-        drawLine(TocaOutline, Offset(0f, wallBottom - 9.dp.toPx()), Offset(w, wallBottom - 9.dp.toPx()), strokeWidth = 1.8.dp.toPx())
-        drawLine(TocaOutline, Offset(0f, wallBottom), Offset(w, wallBottom), strokeWidth = strokePx)
-
-        // Деревянный пол тёмного лофта с прорисованными досками
-        drawRect(
-            brush = Brush.verticalGradient(listOf(Color(0xFF634B3E), Color(0xFF4D392F)), startY = wallBottom, endY = h),
-            topLeft = Offset(0f, wallBottom),
-            size = Size(w, h - wallBottom)
-        )
-        val floorH = h - wallBottom
-        val plankStroke = 1.4.dp.toPx()
-        listOf(0.24f, 0.50f, 0.76f).forEachIndexed { idx, frac ->
-            val py = wallBottom + floorH * frac
-            drawLine(TocaOutline.copy(alpha = 0.55f), Offset(0f, py), Offset(w, py), strokeWidth = plankStroke)
-            val seamX = w * (if (idx % 2 == 0) 0.34f else 0.66f)
-            drawLine(TocaOutline.copy(alpha = 0.45f), Offset(seamX, py), Offset(seamX, py + floorH * 0.24f), strokeWidth = plankStroke)
-        }
-
-        // Уютный ковёр с контуром и строчкой
-        val rugW = w * 0.58f
-        val rugH = floorH * 0.56f
-        val rugLeft = w * 0.16f
-        val rugTop = wallBottom + floorH * 0.22f
-        tocaRoundRect(Color(0xFF5A4E6E), Offset(rugLeft, rugTop), Size(rugW, rugH), 14.dp.toPx(), 2.2f)
-        val inset = 7.dp.toPx()
-        drawRoundRect(
-            color = Color(0xFF6E6185),
-            topLeft = Offset(rugLeft + inset, rugTop + inset),
-            size = Size((rugW - inset * 2).coerceAtLeast(1f), (rugH - inset * 2).coerceAtLeast(1f)),
-            cornerRadius = CornerRadius(10.dp.toPx())
-        )
-    }
-}
-
-// ---------------- Рисование мебели и вещей в стиле Toca Boca ----------------
-
-@Composable
-private fun TocaPropCanvas(
-    propId: String,
-    lightsDimmed: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val sw = (minOf(w, h) * 0.045f).coerceIn(1.5.dp.toPx(), 2.8.dp.toPx())
-        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-        fun rr(col: Color, x: Float, y: Float, rw: Float, rh: Float, r: Float = minOf(rw, rh) * 0.25f) {
-            drawRoundRect(col, Offset(x, y), Size(rw, rh), CornerRadius(r))
-            drawRoundRect(TocaOutline, Offset(x, y), Size(rw, rh), CornerRadius(r), style = stroke)
-        }
-
-        fun circ(col: Color, cx: Float, cy: Float, rad: Float) {
-            drawCircle(col, rad, Offset(cx, cy))
-            drawCircle(TocaOutline, rad, Offset(cx, cy), style = stroke)
-        }
-
-        when (propId) {
-            "sofa" -> {
-                // Ножки
-                rr(Color(0xFF5A4236), w * 0.12f, h * 0.80f, w * 0.08f, h * 0.16f, 4f)
-                rr(Color(0xFF5A4236), w * 0.80f, h * 0.80f, w * 0.08f, h * 0.16f, 4f)
-                // Спинка
-                rr(Color(0xFFD9D0C7), w * 0.10f, h * 0.16f, w * 0.80f, h * 0.44f, h * 0.16f)
-                // Подлокотники
-                rr(Color(0xFFC8BEB5), w * 0.04f, h * 0.34f, w * 0.16f, h * 0.48f, w * 0.07f)
-                rr(Color(0xFFC8BEB5), w * 0.80f, h * 0.34f, w * 0.16f, h * 0.48f, w * 0.07f)
-                // Сиденье
-                rr(Color(0xFFE7DFD7), w * 0.16f, h * 0.50f, w * 0.68f, h * 0.34f, h * 0.10f)
-                drawLine(TocaOutline, Offset(w * 0.50f, h * 0.52f), Offset(w * 0.50f, h * 0.82f), strokeWidth = sw * 0.8f)
-                // Декоративные подушки
-                rr(Color(0xFF8E7CC3), w * 0.19f, h * 0.30f, w * 0.17f, h * 0.24f, h * 0.08f)
-                rr(Color(0xFFD98A9C), w * 0.64f, h * 0.32f, w * 0.17f, h * 0.22f, h * 0.08f)
-            }
-
-            "bed" -> {
-                // Изголовье
-                rr(Color(0xFF5E463A), w * 0.08f, h * 0.10f, w * 0.84f, h * 0.45f, h * 0.10f)
-                // Матрас и основание
-                rr(Color(0xFFF3ECE4), w * 0.08f, h * 0.44f, w * 0.84f, h * 0.34f, h * 0.08f)
-                // Одеяло
-                rr(Color(0xFF8572B8), w * 0.06f, h * 0.54f, w * 0.88f, h * 0.34f, h * 0.10f)
-                // Подушки
-                rr(Color(0xFFFFFCF7), w * 0.16f, h * 0.32f, w * 0.30f, h * 0.18f, h * 0.08f)
-                rr(Color(0xFFFFFCF7), w * 0.54f, h * 0.32f, w * 0.30f, h * 0.18f, h * 0.08f)
-                // Ножки
-                rr(Color(0xFF4A362C), w * 0.12f, h * 0.84f, w * 0.09f, h * 0.12f, 3f)
-                rr(Color(0xFF4A362C), w * 0.79f, h * 0.84f, w * 0.09f, h * 0.12f, 3f)
-            }
-
-            "armchair" -> {
-                rr(Color(0xFF5A4236), w * 0.18f, h * 0.78f, w * 0.12f, h * 0.18f, 4f)
-                rr(Color(0xFF5A4236), w * 0.70f, h * 0.78f, w * 0.12f, h * 0.18f, 4f)
-                rr(Color(0xFF7B6B9E), w * 0.16f, h * 0.14f, w * 0.68f, h * 0.50f, w * 0.18f)
-                rr(Color(0xFF6B5B8C), w * 0.06f, h * 0.40f, w * 0.18f, h * 0.42f, w * 0.08f)
-                rr(Color(0xFF6B5B8C), w * 0.76f, h * 0.40f, w * 0.18f, h * 0.42f, w * 0.08f)
-                rr(Color(0xFF9685BC), w * 0.20f, h * 0.52f, w * 0.60f, h * 0.30f, w * 0.10f)
-            }
-
-            "table" -> {
-                rr(Color(0xFF4A372E), w * 0.14f, h * 0.42f, w * 0.10f, h * 0.52f, 4f)
-                rr(Color(0xFF4A372E), w * 0.76f, h * 0.42f, w * 0.10f, h * 0.52f, 4f)
-                rr(Color(0xFF7D5E4C), w * 0.05f, h * 0.20f, w * 0.90f, h * 0.26f, h * 0.10f)
-                drawLine(Color(0xFF9C7A65), Offset(w * 0.12f, h * 0.28f), Offset(w * 0.88f, h * 0.28f), strokeWidth = sw * 0.7f, cap = StrokeCap.Round)
-            }
-
-            "desk" -> {
-                rr(Color(0xFF4A3830), w * 0.08f, h * 0.28f, w * 0.10f, h * 0.66f, 4f)
-                rr(Color(0xFF5D473C), w * 0.64f, h * 0.28f, w * 0.28f, h * 0.66f, 6f)
-                drawLine(TocaOutline, Offset(w * 0.64f, h * 0.50f), Offset(w * 0.92f, h * 0.50f), strokeWidth = sw * 0.8f)
-                drawLine(TocaOutline, Offset(w * 0.64f, h * 0.72f), Offset(w * 0.92f, h * 0.72f), strokeWidth = sw * 0.8f)
-                circ(Color(0xFFD9C7B8), w * 0.78f, h * 0.39f, w * 0.025f)
-                circ(Color(0xFFD9C7B8), w * 0.78f, h * 0.61f, w * 0.025f)
-                rr(Color(0xFF856552), w * 0.04f, h * 0.14f, w * 0.92f, h * 0.18f, 6f)
-            }
-
-            "shelf" -> {
-                rr(Color(0xFF5A4338), w * 0.08f, h * 0.05f, w * 0.84f, h * 0.90f, 8f)
-                rr(Color(0xFF3E2E27), w * 0.15f, h * 0.11f, w * 0.70f, h * 0.78f, 4f)
-                listOf(0.36f, 0.62f).forEach { f ->
-                    rr(Color(0xFF7D5E4C), w * 0.13f, h * f, w * 0.74f, h * 0.06f, 3f)
-                }
-                // Книжки на полках
-                rr(Color(0xFF9E84F5), w * 0.20f, h * 0.18f, w * 0.13f, h * 0.18f, 3f)
-                rr(Color(0xFFE07A8E), w * 0.34f, h * 0.20f, w * 0.12f, h * 0.16f, 3f)
-                rr(Color(0xFF69B596), w * 0.52f, h * 0.44f, w * 0.13f, h * 0.18f, 3f)
-                rr(Color(0xFFE6B566), w * 0.66f, h * 0.46f, w * 0.12f, h * 0.16f, 3f)
-                circ(Color(0xFF7CB89E), w * 0.32f, h * 0.78f, w * 0.11f)
-            }
-
-            "tv" -> {
-                // Тумба
-                rr(Color(0xFF5C453A), w * 0.06f, h * 0.60f, w * 0.88f, h * 0.30f, 8f)
-                drawLine(TocaOutline, Offset(w * 0.50f, h * 0.60f), Offset(w * 0.50f, h * 0.90f), strokeWidth = sw * 0.8f)
-                // Ножка и экран
-                rr(Color(0xFF2D2738), w * 0.44f, h * 0.48f, w * 0.12f, h * 0.14f, 3f)
-                rr(Color(0xFF2B2638), w * 0.12f, h * 0.08f, w * 0.76f, h * 0.44f, 8f)
-                rr(Color(0xFF4C436E), w * 0.17f, h * 0.13f, w * 0.66f, h * 0.34f, 5f)
-                drawLine(Color.White.copy(alpha = 0.25f), Offset(w * 0.24f, h * 0.20f), Offset(w * 0.36f, h * 0.36f), strokeWidth = sw * 1.4f, cap = StrokeCap.Round)
-            }
-
-            "mirror" -> {
-                val framePath = Path().apply {
-                    moveTo(w * 0.14f, h * 0.94f)
-                    lineTo(w * 0.14f, h * 0.34f)
-                    arcTo(Rect(w * 0.14f, h * 0.06f, w * 0.86f, h * 0.62f), 180f, 180f, false)
-                    lineTo(w * 0.86f, h * 0.94f)
-                    close()
-                }
-                drawPath(framePath, Color(0xFFB79976))
-                drawPath(framePath, TocaOutline, style = stroke)
-                val glassPath = Path().apply {
-                    moveTo(w * 0.22f, h * 0.88f)
-                    lineTo(w * 0.22f, h * 0.36f)
-                    arcTo(Rect(w * 0.22f, h * 0.13f, w * 0.78f, h * 0.58f), 180f, 180f, false)
-                    lineTo(w * 0.78f, h * 0.88f)
-                    close()
-                }
-                drawPath(glassPath, Color(0xFFC5DFF5))
-                drawPath(glassPath, TocaOutline, style = Stroke(width = sw * 0.8f))
-                drawLine(Color.White.copy(alpha = 0.65f), Offset(w * 0.32f, h * 0.32f), Offset(w * 0.62f, h * 0.18f), strokeWidth = sw * 1.4f, cap = StrokeCap.Round)
-                drawLine(Color.White.copy(alpha = 0.45f), Offset(w * 0.30f, h * 0.50f), Offset(w * 0.68f, h * 0.34f), strokeWidth = sw, cap = StrokeCap.Round)
-            }
-
-            "pouf" -> {
-                rr(Color(0xFFD98A9C), w * 0.08f, h * 0.26f, w * 0.84f, h * 0.62f, h * 0.28f)
-                drawArc(
-                    color = Color(0xFFEBA8B7),
-                    startAngle = 200f,
-                    sweepAngle = 140f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.18f, h * 0.34f),
-                    size = Size(w * 0.64f, h * 0.24f),
-                    style = Stroke(width = sw * 1.2f, cap = StrokeCap.Round)
-                )
-            }
-
-            "lamp" -> {
-                // Подставка и стойка
-                rr(Color(0xFF3E354A), w * 0.24f, h * 0.86f, w * 0.52f, h * 0.10f, 6f)
-                rr(Color(0xFF3E354A), w * 0.45f, h * 0.36f, w * 0.10f, h * 0.52f, 4f)
-                // Абажур (трапеция)
-                val shade = Path().apply {
-                    moveTo(w * 0.24f, h * 0.08f)
-                    lineTo(w * 0.76f, h * 0.08f)
-                    lineTo(w * 0.90f, h * 0.40f)
-                    lineTo(w * 0.10f, h * 0.40f)
-                    close()
-                }
-                drawPath(shade, if (lightsDimmed) Color(0xFFFFDF8E) else Color(0xFFFFF1C7))
-                drawPath(shade, TocaOutline, style = stroke)
-            }
-
-            "garland" -> {
-                val cord = Path().apply {
-                    moveTo(w * 0.04f, h * 0.20f)
-                    quadraticTo(w * 0.50f, h * 0.62f, w * 0.96f, h * 0.20f)
-                }
-                drawPath(cord, TocaOutline, style = stroke)
-                listOf(0.14f to 0.34f, 0.32f to 0.48f, 0.50f to 0.54f, 0.68f to 0.48f, 0.86f to 0.34f).forEach { (bx, by) ->
-                    circ(Color(0xFFFFE599), w * bx, h * (by + 0.14f), minOf(w, h) * 0.15f)
-                }
-            }
-
-            "candle" -> {
-                rr(Color(0xFFDCEBF5).copy(alpha = 0.88f), w * 0.16f, h * 0.34f, w * 0.68f, h * 0.60f, 10f)
-                rr(Color(0xFFFFF4E0), w * 0.22f, h * 0.48f, w * 0.56f, h * 0.42f, 6f)
-                // Пламя
-                val flame = Path().apply {
-                    moveTo(w * 0.50f, h * 0.08f)
-                    quadraticTo(w * 0.68f, h * 0.26f, w * 0.50f, h * 0.36f)
-                    quadraticTo(w * 0.32f, h * 0.26f, w * 0.50f, h * 0.08f)
-                    close()
-                }
-                drawPath(flame, Color(0xFFFFC95C))
-                drawPath(flame, TocaOutline, style = stroke)
-            }
-
-            "monstera" -> {
-                // Листья
-                circ(Color(0xFF5FA87C), w * 0.28f, h * 0.42f, w * 0.20f)
-                circ(Color(0xFF72BA8F), w * 0.72f, h * 0.40f, w * 0.20f)
-                circ(Color(0xFF4D946A), w * 0.50f, h * 0.26f, w * 0.22f)
-                // Горшок
-                val pot = Path().apply {
-                    moveTo(w * 0.22f, h * 0.56f)
-                    lineTo(w * 0.78f, h * 0.56f)
-                    lineTo(w * 0.70f, h * 0.94f)
-                    lineTo(w * 0.30f, h * 0.94f)
-                    close()
-                }
-                drawPath(pot, Color(0xFFD68C6B))
-                drawPath(pot, TocaOutline, style = stroke)
-                rr(Color(0xFFE39E7E), w * 0.18f, h * 0.52f, w * 0.64f, h * 0.12f, 5f)
-            }
-
-            "cactus" -> {
-                rr(Color(0xFF6EB583), w * 0.32f, h * 0.16f, w * 0.36f, h * 0.54f, w * 0.18f)
-                rr(Color(0xFF6EB583), w * 0.12f, h * 0.34f, w * 0.22f, h * 0.22f, w * 0.10f)
-                rr(Color(0xFF6EB583), w * 0.66f, h * 0.28f, w * 0.22f, h * 0.24f, w * 0.10f)
-                circ(Color(0xFFFFA8C5), w * 0.50f, h * 0.14f, w * 0.10f)
-                rr(Color(0xFFD68C6B), w * 0.22f, h * 0.64f, w * 0.56f, h * 0.30f, 7f)
-            }
-
-            "clock" -> {
-                circ(Color(0xFF5D4840), w * 0.5f, h * 0.5f, minOf(w, h) * 0.44f)
-                circ(Color(0xFFFFF8EE), w * 0.5f, h * 0.5f, minOf(w, h) * 0.35f)
-                drawLine(TocaOutline, Offset(w * 0.5f, h * 0.5f), Offset(w * 0.5f, h * 0.26f), strokeWidth = sw, cap = StrokeCap.Round)
-                drawLine(TocaOutline, Offset(w * 0.5f, h * 0.5f), Offset(w * 0.68f, h * 0.56f), strokeWidth = sw, cap = StrokeCap.Round)
-                circ(TocaOutline, w * 0.5f, h * 0.5f, sw * 0.8f)
-            }
-
-            "poster" -> {
-                rr(Color(0xFF4A3832), w * 0.08f, h * 0.06f, w * 0.84f, h * 0.88f, 8f)
-                rr(Color(0xFFF7EFE6), w * 0.16f, h * 0.13f, w * 0.68f, h * 0.74f, 4f)
-                circ(Color(0xFFE07A8E), w * 0.46f, h * 0.42f, w * 0.16f)
-                rr(Color(0xFF8E7CC3), w * 0.26f, h * 0.56f, w * 0.48f, h * 0.20f, 6f)
-            }
-
-            "books" -> {
-                rr(Color(0xFF7B6B9E), w * 0.08f, h * 0.62f, w * 0.84f, h * 0.28f, 5f)
-                rr(Color(0xFFD98A9C), w * 0.12f, h * 0.38f, w * 0.76f, h * 0.26f, 5f)
-                rr(Color(0xFF6EB596), w * 0.18f, h * 0.14f, w * 0.64f, h * 0.26f, 5f)
-            }
-
-            "laptop" -> {
-                rr(Color(0xFF494359), w * 0.14f, h * 0.10f, w * 0.72f, h * 0.58f, 7f)
-                rr(Color(0xFF9AC5F4), w * 0.20f, h * 0.17f, w * 0.60f, h * 0.44f, 4f)
-                rr(Color(0xFF68607A), w * 0.04f, h * 0.68f, w * 0.92f, h * 0.22f, 6f)
-            }
-
-            "guitar" -> {
-                rr(Color(0xFF5A4236), w * 0.42f, h * 0.06f, w * 0.16f, h * 0.46f, 4f)
-                circ(Color(0xFFD99A6C), w * 0.50f, h * 0.62f, w * 0.28f)
-                circ(Color(0xFFD99A6C), w * 0.50f, h * 0.76f, w * 0.34f)
-                circ(Color(0xFF4A3329), w * 0.50f, h * 0.66f, w * 0.11f)
-            }
-
-            "mug" -> {
-                drawArc(
-                    color = TocaOutline,
-                    startAngle = -70f,
-                    sweepAngle = 140f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.64f, h * 0.36f),
-                    size = Size(w * 0.28f, h * 0.36f),
-                    style = Stroke(width = sw * 1.4f, cap = StrokeCap.Round)
-                )
-                rr(Color(0xFFF5E6D3), w * 0.14f, h * 0.28f, w * 0.60f, h * 0.62f, 10f)
-                rr(Color(0xFFD98A9C), w * 0.14f, h * 0.48f, w * 0.60f, h * 0.18f, 2f)
-            }
-
-            "cake" -> {
-                rr(Color(0xFFF2ECE6), w * 0.06f, h * 0.72f, w * 0.88f, h * 0.18f, 8f)
-                rr(Color(0xFFFFD8A8), w * 0.16f, h * 0.32f, w * 0.68f, h * 0.42f, 8f)
-                rr(Color(0xFFFFB5C9), w * 0.14f, h * 0.26f, w * 0.72f, h * 0.18f, 7f)
-                circ(Color(0xFFE0526D), w * 0.50f, h * 0.18f, w * 0.10f)
-            }
-
-            "cat" -> {
-                // Хвост
-                drawArc(
-                    color = TocaOutline,
-                    startAngle = -60f,
-                    sweepAngle = 140f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.64f, h * 0.38f),
-                    size = Size(w * 0.28f, h * 0.44f),
-                    style = Stroke(width = sw * 2.2f, cap = StrokeCap.Round)
-                )
-                // Тело
-                rr(Color(0xFFF2B880), w * 0.20f, h * 0.44f, w * 0.56f, h * 0.46f, w * 0.24f)
-                // Ушки
-                val ears = Path().apply {
-                    moveTo(w * 0.26f, h * 0.32f); lineTo(w * 0.22f, h * 0.10f); lineTo(w * 0.42f, h * 0.22f); close()
-                    moveTo(w * 0.70f, h * 0.32f); lineTo(w * 0.74f, h * 0.10f); lineTo(w * 0.54f, h * 0.22f); close()
-                }
-                drawPath(ears, Color(0xFFF2B880))
-                drawPath(ears, TocaOutline, style = stroke)
-                // Голова
-                circ(Color(0xFFF2B880), w * 0.48f, h * 0.36f, w * 0.24f)
-                // Глазки и носик
-                drawCircle(TocaOutline, sw * 0.9f, Offset(w * 0.39f, h * 0.35f))
-                drawCircle(TocaOutline, sw * 0.9f, Offset(w * 0.57f, h * 0.35f))
-                drawCircle(Color(0xFFE07A8E), sw * 0.8f, Offset(w * 0.48f, h * 0.41f))
-            }
-
-            "dog" -> {
-                rr(Color(0xFFD6A882), w * 0.20f, h * 0.46f, w * 0.58f, h * 0.44f, w * 0.22f)
-                rr(Color(0xFF9C7254), w * 0.14f, h * 0.22f, w * 0.18f, h * 0.32f, 8f)
-                rr(Color(0xFF9C7254), w * 0.66f, h * 0.22f, w * 0.18f, h * 0.32f, 8f)
-                circ(Color(0xFFD6A882), w * 0.49f, h * 0.36f, w * 0.24f)
-                drawCircle(TocaOutline, sw * 0.9f, Offset(w * 0.40f, h * 0.34f))
-                drawCircle(TocaOutline, sw * 0.9f, Offset(w * 0.58f, h * 0.34f))
-                drawCircle(TocaOutline, sw * 1.1f, Offset(w * 0.49f, h * 0.42f))
-            }
-
-            "bunny" -> {
-                rr(Color(0xFFF7F2EC), w * 0.24f, h * 0.06f, w * 0.18f, h * 0.40f, w * 0.09f)
-                rr(Color(0xFFF7F2EC), w * 0.58f, h * 0.06f, w * 0.18f, h * 0.40f, w * 0.09f)
-                rr(Color(0xFFF7F2EC), w * 0.20f, h * 0.50f, w * 0.60f, h * 0.42f, w * 0.25f)
-                circ(Color(0xFFF7F2EC), w * 0.50f, h * 0.42f, w * 0.24f)
-                drawCircle(TocaOutline, sw * 0.9f, Offset(w * 0.41f, h * 0.41f))
-                drawCircle(TocaOutline, sw * 0.9f, Offset(w * 0.59f, h * 0.41f))
-                drawCircle(Color(0xFFFFA8C5), sw * 0.9f, Offset(w * 0.50f, h * 0.47f))
-            }
-
-            else -> {
-                rr(Color(0xFF8E7CC3), w * 0.15f, h * 0.15f, w * 0.70f, h * 0.70f, 12f)
-            }
-        }
-    }
-}
-
 // ---------------- Диалоги ----------------
+
+@Composable
+private fun AssetCatalogDialog(
+    assetFiles: List<String>,
+    bitmapCache: MutableMap<String, ImageBitmap>,
+    onDismiss: () -> Unit,
+    onPickAsset: (String) -> Unit
+) {
+    val palette = LocalAppPalette.current
+    val context = LocalContext.current
+    val categories = remember(assetFiles) {
+        val cats = assetFiles.map { categoryForAssetFile(it) }.distinct()
+        listOf("Все") + listOf("Милота", "Учёба", "Декор", "Другое").filter { it in cats }
+    }
+    var selectedCat by remember { mutableStateOf("Все") }
+    val filtered = remember(selectedCat, assetFiles) {
+        if (selectedCat == "Все") assetFiles else assetFiles.filter { categoryForAssetFile(it) == selectedCat }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(color = palette.surface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Каталог вещей", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, null, tint = palette.muted)
+                    }
+                }
+                if (assetFiles.isEmpty()) {
+                    Text(
+                        "Папка app/src/main/assets/room_props/ пуста. Распакуй туда PNG из room_assets.zip.",
+                        color = palette.muted,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 24.dp)
+                    )
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        categories.forEach { cat ->
+                            val active = cat == selectedCat
+                            Surface(
+                                onClick = { selectedCat = cat },
+                                color = if (active) palette.accent else palette.surfaceSoft,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    cat,
+                                    color = if (active) Color.White else palette.ink,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        modifier = Modifier.height(360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(filtered, key = { it }) { fileName ->
+                            val bmp = bitmapCache[fileName]
+                            LaunchedEffect(fileName) {
+                                if (!bitmapCache.containsKey(fileName)) {
+                                    val loaded = withContext(Dispatchers.IO) {
+                                        loadAssetBitmap(context, "room_props/$fileName")
+                                    }
+                                    if (loaded != null) bitmapCache[fileName] = loaded
+                                }
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.bg)
+                                    .clickable { onPickAsset(fileName) }
+                                    .padding(6.dp)
+                            ) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = fileName,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun StickyNoteDialog(
@@ -1783,85 +1240,11 @@ private fun ToolChip(
         }
     }
 }
+'''
 
-@Composable
-private fun CatalogDialog(
-    onDismiss: () -> Unit,
-    onPickProp: (TocaPropDef) -> Unit
-) {
-    val palette = LocalAppPalette.current
-    val categories = listOf("Все", "Мебель", "Свет", "Декор", "Хобби", "Еда", "Питомцы")
-    var selectedCat by remember { mutableStateOf("Все") }
-    val filtered = if (selectedCat == "Все") TocaCatalog else TocaCatalog.filter { it.category == selectedCat }
+with open("WorldScreen.kt", "w", encoding="utf-8") as f:
+    f.write(world_screen_kt)
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(color = palette.surface, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Каталог вещей", color = palette.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, null, tint = palette.muted)
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    categories.forEach { cat ->
-                        val active = cat == selectedCat
-                        Surface(
-                            onClick = { selectedCat = cat },
-                            color = if (active) palette.accent else palette.surfaceSoft,
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                cat,
-                                color = if (active) Color.White else palette.ink,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier.height(340.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filtered) { prop ->
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(palette.bg)
-                                .clickable { onPickProp(prop) }
-                                .padding(vertical = 8.dp, horizontal = 6.dp)
-                        ) {
-                            TocaPropCanvas(
-                                propId = prop.id,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                prop.label,
-                                color = palette.ink,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+print("WorldScreen.kt:", len(world_screen_kt), "chars,", world_screen_kt.count("\n") + 1, "lines")
+print("Braces diff:", world_screen_kt.count("{") - world_screen_kt.count("}"))
+print("Parens diff:", world_screen_kt.count("(") - world_screen_kt.count(")"))
