@@ -582,6 +582,7 @@ fun LifeQuestApp() {
     var hapticsEnabled by remember { mutableStateOf(prefs.getBoolean("haptics_enabled", true)) }
     var liveWindowEnabled by remember { mutableStateOf(prefs.getBoolean("live_window_enabled", true)) }
     var currentRoomId by remember { mutableStateOf(prefs.getString("current_room_id", "bedroom") ?: "bedroom") }
+    var characterConfig by remember { mutableStateOf(loadCharacterConfig(prefs)) }
 
     // Баланс алмазиков (в сотых долях)
     val initialDiamondsHundredths = remember {
@@ -691,11 +692,12 @@ fun LifeQuestApp() {
                 containerColor = palette.bg,
                 bottomBar = {
                     NavigationBar(containerColor = palette.surface) {
-                        val labels = listOf("Главная", "ИИ", "Мир", "Прогресс", "Профиль")
+                        val labels = listOf("Главная", "ИИ", "Мир", "Перс", "Прогресс", "Профиль")
                         val icons = listOf(
                             Icons.Default.CalendarMonth,
                             Icons.Default.AutoAwesome,
                             Icons.Default.Cottage,
+                            Icons.Default.Face,
                             Icons.Default.EmojiEvents,
                             Icons.Default.Person
                         )
@@ -704,10 +706,18 @@ fun LifeQuestApp() {
                                 selected = tab == i,
                                 onClick = {
                                     tab = i
-                                    if (i != 4) showSettings = false
+                                    if (i != 5) showSettings = false
                                 },
                                 icon = { Icon(icons[i], null) },
-                                label = { Text(label, fontSize = 10.sp) },
+                                label = {
+                                    Text(
+                                        label,
+                                        fontSize = 9.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = palette.accent,
                                     selectedTextColor = palette.accent,
@@ -786,7 +796,16 @@ fun LifeQuestApp() {
                             }
                         )
 
-                        3 -> ProgressScreen(
+                        3 -> CharacterEditorScreen(
+                            initialConfig = characterConfig,
+                            hapticsEnabled = hapticsEnabled,
+                            onConfigChanged = { updated ->
+                                characterConfig = updated
+                                saveCharacterConfig(prefs, updated)
+                            }
+                        )
+
+                        4 -> ProgressScreen(
                             tasks = tasks,
                             selectedDate = selectedDate,
                             diamondsHundredths = diamondsHundredths,
