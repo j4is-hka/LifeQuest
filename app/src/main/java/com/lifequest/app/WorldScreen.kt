@@ -5,12 +5,15 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -80,7 +83,7 @@ data class RoomItem(
 data class RoomMeta(val id: String, val name: String, val emoji: String, val defaultWallpaper: String)
 
 internal val RoomList = listOf(
-    RoomMeta("bedroom", "Лофт", "🏙️", "dark_loft"),
+    RoomMeta("bedroom", "Квартира", "🏠", "apartment"),
     RoomMeta("workshop", "Студия", "🛠️", "glass_studio"),
     RoomMeta("kitchen", "Терраса", "🌃", "sunset_city")
 )
@@ -100,6 +103,7 @@ data class RoomWallpaper(
 )
 
 internal val RoomWallpapers = listOf(
+    RoomWallpaper("apartment", "3D-Квартира (GLTF)", Color(0xFFD6C8B8), Color(0xFF4A3D34)),
     RoomWallpaper("dark_loft", "Тёмный лофт", Color(0xFF1F1C2C), Color(0xFF3A2C24)),
     RoomWallpaper("glass_studio", "Стеклянная студия", Color(0xFF2B2632), Color(0xFF5C4636)),
     RoomWallpaper("sunset_city", "Закат на террасе", Color(0xFFFF9B54), Color(0xFF7C4A30)),
@@ -144,13 +148,8 @@ internal fun defaultRoomItemsFor(roomId: String): List<RoomItem> = when (roomId)
         RoomItem("kt_cat", "mesh3d", "cat", "3D-Кот", 0.72f, 0.74f, scale = 1.0f, rotation = -35f, zIndex = 5)
     )
     else -> listOf(
-        RoomItem("lf_rug", "mesh3d", "rug", "Ковёр", 0.48f, 0.58f, scale = 1.15f, rotation = 0f, zIndex = 1),
-        RoomItem("lf_sofa", "mesh3d", "sofa", "Диван", 0.46f, 0.42f, scale = 1.05f, rotation = 0f, zIndex = 2),
-        RoomItem("lf_table", "mesh3d", "table", "Столик", 0.55f, 0.65f, scale = 1.0f, rotation = 0f, zIndex = 3),
-        RoomItem("lf_plant", "mesh3d", "plant", "Растение", 0.16f, 0.34f, scale = 1.3f, rotation = 0f, zIndex = 4),
-        RoomItem("lf_lamp", "mesh3d", "lamp", "Торшер", 0.80f, 0.34f, scale = 1.0f, rotation = 0f, zIndex = 5),
-        RoomItem("lf_tv", "mesh3d", "tv", "ТВ-тумба", 0.14f, 0.68f, scale = 1.0f, rotation = 90f, zIndex = 6),
-        RoomItem("lf_cat", "mesh3d", "cat", "3D-Кот", 0.72f, 0.74f, scale = 1.0f, rotation = -30f, zIndex = 7)
+        // В 3D-квартире мебель уже встроена, оставляем только кота для интерактива
+        RoomItem("ap_cat", "mesh3d", "cat", "3D-Кот", 0.52f, 0.58f, scale = 0.85f, rotation = -25f, zIndex = 1)
     )
 }
 
@@ -205,11 +204,11 @@ internal fun saveRoomStates(prefs: SharedPreferences, states: Map<String, RoomSt
         roomObj.put("items", arr)
         root.put(roomId, roomObj)
     }
-    prefs.edit().putString("room_states_3d_json", root.toString()).apply()
+    prefs.edit().putString("room_states_gltf_json", root.toString()).apply()
 }
 
 internal fun loadRoomStates(prefs: SharedPreferences): Map<String, RoomState> {
-    val raw = prefs.getString("room_states_3d_json", null)
+    val raw = prefs.getString("room_states_gltf_json", null)
     if (raw == null) {
         val defaults = defaultRoomStates()
         saveRoomStates(prefs, defaults)
@@ -255,6 +254,15 @@ private fun loadRoomImageAsDataUrl(context: Context, fileName: String): String? 
     } catch (_: Throwable) {
         null
     }
+}
+
+private fun mimeTypeForAsset(path: String): String = when {
+    path.endsWith(".gltf", ignoreCase = true) -> "model/gltf+json"
+    path.endsWith(".glb", ignoreCase = true) -> "model/gltf-binary"
+    path.endsWith(".bin", ignoreCase = true) -> "application/octet-stream"
+    path.endsWith(".jpg", ignoreCase = true) || path.endsWith(".jpeg", ignoreCase = true) -> "image/jpeg"
+    path.endsWith(".png", ignoreCase = true) -> "image/png"
+    else -> "application/octet-stream"
 }
 
 private fun buildScenePayloadJson(
@@ -352,7 +360,7 @@ fun WorldScreen(
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val currentRoom = roomStates[currentRoomId]
-        ?: RoomState(currentRoomId, "dark_loft", false, defaultRoomItemsFor(currentRoomId))
+        ?: RoomState(currentRoomId, "apartment", false, defaultRoomItemsFor(currentRoomId))
     val items = currentRoom.items
 
     var selectedId by remember(currentRoomId) { mutableStateOf<String?>(null) }
@@ -434,8 +442,8 @@ fun WorldScreen(
                         value = fileName,
                         label = "3D-Постер",
                         xFraction = 0.50f,
-                        yFraction = 0.35f,
-                        scale = 1.0f,
+                        yFraction = 0.50f,
+                        scale = 0.85f,
                         rotation = 0f,
                         zIndex = nextZ,
                         frameStyle = 0
@@ -598,7 +606,7 @@ fun WorldScreen(
 
         if (showHints && !locked && selectedItem == null) {
             Text(
-                text = "Крути камеру пальцем · 2 пальца — зум · нажми на 3D-вещь, чтобы выбрать и двигать.",
+                text = "1 палец — крутить камеру · 2 пальца — зум · наклони сверху, чтобы убрать потолок.",
                 color = palette.muted,
                 fontSize = 10.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
@@ -642,6 +650,31 @@ fun WorldScreen(
                             webChromeClient = WebChromeClient()
                             addJavascriptInterface(bridge, "AndroidBridge")
                             webViewClient = object : WebViewClient() {
+                                override fun shouldInterceptRequest(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): WebResourceResponse? {
+                                    val url = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
+                                    val prefix = "https://lifequest.local/assets/"
+                                    if (url.startsWith(prefix)) {
+                                        val rawPath = Uri.decode(url.removePrefix(prefix))
+                                        return try {
+                                            val stream = ctx.assets.open(rawPath)
+                                            WebResourceResponse(
+                                                mimeTypeForAsset(rawPath),
+                                                null,
+                                                200,
+                                                "OK",
+                                                mapOf("Access-Control-Allow-Origin" to "*"),
+                                                stream
+                                            )
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                    }
+                                    return super.shouldInterceptRequest(view, request)
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     webPageLoaded = true
                                 }
@@ -965,7 +998,7 @@ private val THREE_ROOM_HTML = """
   #status {
     position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; color: #E8E3F5;
-    background: #13101D; font-size: 13px; text-align: center; padding: 20px;
+    background: rgba(19, 16, 29, 0.92); font-size: 13px; text-align: center; padding: 20px;
     transition: opacity 0.25s; pointer-events: none;
   }
   #status.hidden { opacity: 0; }
@@ -973,13 +1006,19 @@ private val THREE_ROOM_HTML = """
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="status">Загрузка 3D-комнаты...</div>
+<div id="status">Загрузка 3D-движка...</div>
 
 <script>
 (function() {
-  var cdnList = [
-    "https://cdn.jsdelivr.net/npm/three@0.145.0/build/three.min.js",
-    "https://unpkg.com/three@0.145.0/build/three.min.js"
+  var cdnPairs = [
+    [
+      "https://cdn.jsdelivr.net/npm/three@0.145.0/build/three.min.js",
+      "https://cdn.jsdelivr.net/npm/three@0.145.0/examples/js/loaders/GLTFLoader.js"
+    ],
+    [
+      "https://unpkg.com/three@0.145.0/build/three.min.js",
+      "https://unpkg.com/three@0.145.0/examples/js/loaders/GLTFLoader.js"
+    ]
   ];
   var statusEl = document.getElementById("status");
   var pendingState = null;
@@ -998,22 +1037,29 @@ private val THREE_ROOM_HTML = """
     if (engineReady && window._resetCameraInternal) window._resetCameraInternal();
   };
 
-  function loadScript(idx) {
-    if (idx >= cdnList.length) {
-      statusEl.innerHTML = "Не удалось загрузить 3D-движок.<br>Проверь интернет-соединение и перезайди на вкладку.";
+  function loadPair(idx) {
+    if (idx >= cdnPairs.length) {
+      statusEl.innerHTML = "Не удалось загрузить 3D-движок.<br>Проверь интернет и перезайди на вкладку.";
       return;
     }
-    var s = document.createElement("script");
-    s.src = cdnList[idx];
-    s.onload = function() {
-      if (window.THREE) {
-        initEngine();
-      } else {
-        loadScript(idx + 1);
-      }
+    var s1 = document.createElement("script");
+    s1.src = cdnPairs[idx][0];
+    s1.onload = function() {
+      if (!window.THREE) { loadPair(idx + 1); return; }
+      var s2 = document.createElement("script");
+      s2.src = cdnPairs[idx][1];
+      s2.onload = function() {
+        if (window.THREE && window.THREE.GLTFLoader) {
+          initEngine();
+        } else {
+          loadPair(idx + 1);
+        }
+      };
+      s2.onerror = function() { loadPair(idx + 1); };
+      document.head.appendChild(s2);
     };
-    s.onerror = function() { loadScript(idx + 1); };
-    document.head.appendChild(s);
+    s1.onerror = function() { loadPair(idx + 1); };
+    document.head.appendChild(s1);
   }
 
   function initEngine() {
@@ -1034,27 +1080,40 @@ private val THREE_ROOM_HTML = """
     var scene = new THREE.Scene();
     scene.background = new THREE.Color(0x13101d);
 
-    var camera = new THREE.PerspectiveCamera(45, 4 / 3, 0.1, 60);
-    var camTarget = new THREE.Vector3(0, 1.15, 0);
-    var camRadius = 9.4;
-    var camTheta = 0.42;
-    var camPhi = 1.12;
+    var camera = new THREE.PerspectiveCamera(48, 4 / 3, 0.1, 80);
+    var camTarget = new THREE.Vector3(0, 1.1, 0);
+    var camRadius = 7.2;
+    var camTheta = 0.55;
+    var camPhi = 1.05;
+
+    var apartmentModel = null;
+    var apartmentLoading = false;
+    var apartmentFailed = false;
+    var apartmentCeilingNodes = [];
+    var apartmentMaterials = [];
 
     function updateCamera() {
-      camPhi = Math.max(0.45, Math.min(1.42, camPhi));
-      camRadius = Math.max(4.5, Math.min(14.5, camRadius));
+      camPhi = Math.max(0.32, Math.min(1.48, camPhi));
+      camRadius = Math.max(2.2, Math.min(16.0, camRadius));
       var x = camTarget.x + camRadius * Math.sin(camPhi) * Math.sin(camTheta);
       var y = camTarget.y + camRadius * Math.cos(camPhi);
       var z = camTarget.z + camRadius * Math.sin(camPhi) * Math.cos(camTheta);
       camera.position.set(x, y, z);
       camera.lookAt(camTarget);
+
+      // При взгляде сверху автоматически прячем потолок квартиры, чтобы видеть комнаты внутри
+      if (apartmentCeilingNodes.length > 0) {
+        var hideRoof = camPhi < 1.08;
+        apartmentCeilingNodes.forEach(function(n) { n.visible = !hideRoof; });
+      }
     }
     updateCamera();
 
     window._resetCameraInternal = function() {
-      camRadius = 9.4;
-      camTheta = 0.42;
-      camPhi = 1.12;
+      camTarget.set(0, 1.1, 0);
+      camRadius = 7.2;
+      camTheta = 0.55;
+      camPhi = 1.05;
       updateCamera();
     };
 
@@ -1068,7 +1127,7 @@ private val THREE_ROOM_HTML = """
     window.addEventListener("resize", onResize);
     onResize();
 
-    var ambientLight = new THREE.AmbientLight(0xd8d2f0, 0.65);
+    var ambientLight = new THREE.AmbientLight(0xd8d2f0, 0.72);
     scene.add(ambientLight);
 
     var mainLight = new THREE.DirectionalLight(0xfff1dc, 0.95);
@@ -1096,6 +1155,9 @@ private val THREE_ROOM_HTML = """
     var roomGroup = new THREE.Group();
     scene.add(roomGroup);
 
+    var apartmentGroup = new THREE.Group();
+    scene.add(apartmentGroup);
+
     var itemsGroup = new THREE.Group();
     scene.add(itemsGroup);
 
@@ -1103,7 +1165,7 @@ private val THREE_ROOM_HTML = """
     var ringMat = new THREE.MeshBasicMaterial({ color: 0x9e84f5, side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
     var selectionRing = new THREE.Mesh(ringGeo, ringMat);
     selectionRing.rotation.x = -Math.PI / 2;
-    selectionRing.position.y = 0.025;
+    selectionRing.position.y = 0.03;
     selectionRing.visible = false;
     scene.add(selectionRing);
 
@@ -1146,9 +1208,98 @@ private val THREE_ROOM_HTML = """
       return mesh;
     }
 
+    function loadApartmentModel(dimmed) {
+      if (apartmentModel) {
+        apartmentGroup.visible = true;
+        applyApartmentDimming(dimmed);
+        statusEl.classList.add("hidden");
+        return;
+      }
+      if (apartmentLoading) return;
+      apartmentLoading = true;
+      statusEl.innerHTML = "Загрузка 3D-квартиры...";
+      statusEl.classList.remove("hidden");
+
+      var loader = new THREE.GLTFLoader();
+      loader.load(
+        "https://lifequest.local/assets/apartment/scene.gltf",
+        function(gltf) {
+          apartmentLoading = false;
+          apartmentModel = gltf.scene;
+          apartmentCeilingNodes = [];
+          apartmentMaterials = [];
+
+          // Центрируем и масштабируем модель
+          var box = new THREE.Box3().setFromObject(apartmentModel);
+          var size = new THREE.Vector3();
+          var center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+
+          var maxHoriz = Math.max(size.x, size.z, 0.001);
+          var scaleFactor = 9.2 / maxHoriz;
+          apartmentModel.scale.set(scaleFactor, scaleFactor, scaleFactor);
+
+          var scaledBox = new THREE.Box3().setFromObject(apartmentModel);
+          var scaledCenter = new THREE.Vector3();
+          scaledBox.getCenter(scaledCenter);
+          apartmentModel.position.x -= scaledCenter.x;
+          apartmentModel.position.z -= scaledCenter.z;
+          apartmentModel.position.y -= scaledBox.min.y;
+
+          apartmentModel.traverse(function(node) {
+            if (node.name && node.name.indexOf("Teto") !== -1) {
+              apartmentCeilingNodes.push(node);
+            }
+            if (node.isMesh && node.material) {
+              var mats = Array.isArray(node.material) ? node.material : [node.material];
+              mats.forEach(function(m) {
+                if (m.map) m.map.encoding = THREE.sRGBEncoding;
+                if (apartmentMaterials.indexOf(m) === -1) apartmentMaterials.push(m);
+              });
+            }
+          });
+
+          clearGroup(apartmentGroup);
+          apartmentGroup.add(apartmentModel);
+          apartmentGroup.visible = true;
+          applyApartmentDimming(stateData.dimmed);
+          updateCamera();
+          statusEl.classList.add("hidden");
+        },
+        undefined,
+        function(err) {
+          apartmentLoading = false;
+          apartmentFailed = true;
+          statusEl.innerHTML = "Не удалось открыть assets/apartment/scene.gltf.<br>Проверь, что scene.gltf, scene.bin и textures/ загружены в assets.";
+        }
+      );
+    }
+
+    function applyApartmentDimming(dimmed) {
+      var tint = dimmed ? 0x6f6a82 : 0xffffff;
+      apartmentMaterials.forEach(function(m) {
+        if (m.color) m.color.setHex(tint);
+      });
+    }
+
     var currentShellKey = "";
 
     function buildRoomShell(style, skyPhase, dimmed) {
+      if (style === "apartment") {
+        roomGroup.visible = false;
+        loadApartmentModel(dimmed);
+        scene.background = new THREE.Color(dimmed ? 0x0b0914 : 0x171422);
+        ambientLight.intensity = dimmed ? 0.35 : 0.78;
+        mainLight.intensity = dimmed ? 0.35 : 0.95;
+        roomPointLight.intensity = dimmed ? 1.1 : 0.65;
+        return;
+      }
+
+      apartmentGroup.visible = false;
+      roomGroup.visible = true;
+      if (!apartmentLoading) statusEl.classList.add("hidden");
+
       var shellKey = style + "_" + skyPhase;
       if (shellKey !== currentShellKey) {
         currentShellKey = shellKey;
@@ -1239,7 +1390,6 @@ private val THREE_ROOM_HTML = """
             addBox(roomGroup, 0.08, 3.1, 0.12, trimHex, mx, 1.9, -3.02, false, false);
           }
           addBox(roomGroup, 5.1, 0.08, 0.12, trimHex, -0.45, 2.7, -3.02, false, false);
-
           addBox(roomGroup, 0.24, 3.9, 6.2, wallHex, -4.02, 1.95, 0, false, true);
 
           var spotBulbMat = new THREE.MeshBasicMaterial({ color: 0xfff3cc });
@@ -1420,7 +1570,7 @@ private val THREE_ROOM_HTML = """
       return g;
     }
 
-    var stateData = { items: [], selectedId: null, locked: false, style: "dark_loft", skyPhase: "night", dimmed: false };
+    var stateData = { items: [], selectedId: null, locked: false, style: "apartment", skyPhase: "night", dimmed: false };
     var itemMeshes = {};
     var bounceMap = {};
 
@@ -1433,7 +1583,7 @@ private val THREE_ROOM_HTML = """
       try {
         var next = JSON.parse(jsonStr);
         stateData = next;
-        buildRoomShell(next.style || "dark_loft", next.skyPhase || "night", !!next.dimmed);
+        buildRoomShell(next.style || "apartment", next.skyPhase || "night", !!next.dimmed);
 
         var keepIds = {};
         (next.items || []).forEach(function(item) {
@@ -1641,12 +1791,15 @@ private val THREE_ROOM_HTML = """
     }
 
     engineReady = true;
-    statusEl.classList.add("hidden");
-    if (pendingState) window._syncRoomInternal(pendingState);
+    if (pendingState) {
+      window._syncRoomInternal(pendingState);
+    } else {
+      statusEl.classList.add("hidden");
+    }
     animate();
   }
 
-  loadScript(0);
+  loadPair(0);
 })();
 </script>
 </body>
