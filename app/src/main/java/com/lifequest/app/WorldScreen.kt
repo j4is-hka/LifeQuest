@@ -1,4 +1,4 @@
-world_screen_kt = r'''package com.lifequest.app
+package com.lifequest.app
 
 import android.content.Context
 import android.content.SharedPreferences
